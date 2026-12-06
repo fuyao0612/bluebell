@@ -2,6 +2,8 @@ app:
   name: "web_app" #应用名
   mode: "dev" #运行模式,dev开发/test测试/prod生产
   port: 8081
+  start_time: "2026-12-01"
+  machine_id: 1
 
 
 log:

@@ -92,7 +92,7 @@ go mod init study
 go get github.com/gin-gonic/gin
 ~~~
 
-本项目使用 `study` 作为模块名，因此源码里的内部导入从 `study/` 开始。用自己的模块名时，要同步替换所有内部包导入路径。
+本项目使用 `bluebell` 作为模块名，因此源码里的内部导入从 `bluebell/` 开始。用自己的模块名时，要同步替换所有内部包导入路径。
 
 先在根目录创建最小的 `main.go`，只验证 Gin 安装和入口：
 

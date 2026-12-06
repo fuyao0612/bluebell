@@ -16,7 +16,7 @@ import (
 	"time"
 
 	// settings 提供入口已加载的 RedisConfig。
-	"study/settings"
+	"bluebell/settings"
 
 	// go-redis 提供 Redis 客户端、选项和连接池实现。
 	"github.com/redis/go-redis/v9"
@@ -38,6 +38,7 @@ func Open(ctx context.Context, cfg settings.RedisConfig) (*redis.Client, error) 
 		// 限制每次拨号建立 TCP 连接的时间。
 		DialTimeout: 3 * time.Second,
 		// 开启后，命令的截止时间也能参与设置套接字读写期限。
+		
 		ContextTimeoutEnabled: true, // 套接字读写使用命令上下文的截止时间。
 	})
 

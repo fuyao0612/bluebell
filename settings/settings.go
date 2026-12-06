@@ -38,6 +38,8 @@ type AppConfig struct {
 	Mode string `mapstructure:"mode"`
 	// Port 是本服务的 TCP 端口，启动校验要求在 1 到 65535 之间。
 	Port int `mapstructure:"port"`
+	MachineID uint16 `mapstructure:"machine_id"`
+	StartTime string `mapstructure:"start_time"`
 }
 
 // LogConfig 定义日志级别、输出路径和日志轮转规则。
@@ -87,15 +89,13 @@ type RedisConfig struct {
 }
 
 // Load 读取 YAML 和同目录下可选的 .env，返回一次启动所用的配置快照。
-// 密码优先取进程环境变量，其次取 .env，最后使用 YAML。
 func Load(path string) (Config, error) {
-	// 每次加载创建私有 Viper 实例，避免依赖包级 Viper 状态或先前读取的配置。
 	v := viper.New()
-	// 明确指定文件路径。相对路径由当前进程工作目录解析。
+	// 明确指定文件路径。
 	v.SetConfigFile(path)
-	// 读取并解析文件。该 if 中的 err 仅用于当前分支判断。
+	// 读取并解析文件。
 	if err := v.ReadInConfig(); err != nil {
-		// 返回空配置和带路径的错误。%w 保留底层读文件或 YAML 解析失败的原因。
+		// 返回空配置和带路径的错误
 		return Config{}, fmt.Errorf("读取配置 %q: %w", path, err)
 	}
 

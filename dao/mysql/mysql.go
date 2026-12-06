@@ -2,25 +2,16 @@
 package mysql
 
 import (
-	// context 为启动探测提供取消信号和截止时间。
 	"context"
-	// database/sql 提供通用连接池 API，由 MySQL 驱动处理具体协议。
 	"database/sql"
-	// errors.Join 合并连接探测和清理过程中出现的错误。
 	"errors"
-	// fmt 用于包装打开及探测失败的阶段信息。
 	"fmt"
-	// net.JoinHostPort 将主机名或 IP 和端口组成正确的网络地址。
 	"net"
-	// strconv.Itoa 将整数端口转换成地址拼接需要的十进制字符串。
 	"strconv"
-	// time 用于指定建连时间、探测时长和 Go 端解析日期所用的时区。
 	"time"
 
-	// 入口传入已读取和校验的 MySQLConfig。
-	"study/settings"
+	"bluebell/settings"
 
-	// 导入驱动会向 database/sql 注册 mysql 名称。别名 mysqlDriver 用来和当前包区分。
 	mysqlDriver "github.com/go-sql-driver/mysql"
 )
 
@@ -30,9 +21,7 @@ func Open(ctx context.Context, cfg settings.MySQLConfig) (*sql.DB, error) {
 	// 由驱动构造 DSN，统一编码库名和参数。JoinHostPort 同时支持 IPv4 和 IPv6。
 	// 先创建驱动的默认配置对象。DSN 是后续连接时交给驱动的参数集合。
 	dsn := mysqlDriver.NewConfig()
-	// 设置认证用的 MySQL 用户名。
 	dsn.User = cfg.User
-	// 设置该用户的认证密码。连接串随后会包含密码，不应写入普通日志。
 	dsn.Passwd = cfg.Password
 	// 指定通过 TCP 建连，使 Addr 被解释为主机和端口。
 	dsn.Net = "tcp"

@@ -2,21 +2,21 @@
 package routes
 
 import (
-	// net/http 提供状态码常量，time 提供请求日志时间格式。
+	controller "bluebell/controllers"
 	"net/http"
 	"time"
 
-	// ginzap 将 Gin 中间件的输出接到 Zap。这里显式命名便于辨认调用来源。
 	ginzap "github.com/gin-contrib/zap"
-	// Gin 创建路由引擎并为每次请求提供上下文。
 	"github.com/gin-gonic/gin"
-	// Zap 日志器由入口传入，其输出配置对路由和应用日志统一生效。
 	"go.uber.org/zap"
 )
 
 // Setup 使用调用方配置好的 Zap 日志器，创建并返回 HTTP 路由。
 func Setup(log *zap.Logger) *gin.Engine {
-	// gin.New 创建没有预装日志和恢复中间件的引擎，下面自行挂载所需中间件。
+	// 在处理请求前注册中文翻译，初始化失败时由处理函数返回通用提示。
+	if err := controller.InitValidator(); err != nil {
+		log.Error("初始化参数校验翻译器失败", zap.Error(err))
+	}
 	router := gin.New()
 
 	// 当前服务直接接收请求。部署在反向代理后，应配置实际可信的代理地址。
@@ -34,12 +34,11 @@ func Setup(log *zap.Logger) *gin.Engine {
 		ginzap.RecoveryWithZap(log, true),
 	)
 
-	// 根路由只用于验证 HTTP 服务可以响应。
-	// 注册 GET 和根路径 / 的组合。Gin 把当前请求的上下文传进匿名函数。
-	router.GET("/", func(c *gin.Context) {
-		// 通过上下文写 HTTP 200 和纯文本 ok。该响应不会执行 MySQL 或 Redis 查询。
+	router.GET("/ping", func(c *gin.Context) {
 		c.String(http.StatusOK, "ok")
 	})
-	// 把已经挂好中间件和路由的引擎交还入口，可直接赋给 http.Server.Handler。
+
+	router.GET("/signup", controller.SignUpHandler)
+
 	return router
 }

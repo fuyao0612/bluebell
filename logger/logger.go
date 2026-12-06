@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	// 日志配置是普通结构体，由入口传入，不需要在这里重新读取 YAML。
-	"study/settings"
+	"bluebell/settings"
 
 	// Zap 提供日志 API，zapcore 组合编码格式、输出目标和过滤级别。
 	"go.uber.org/zap"

@@ -16,7 +16,7 @@ import (
 	"time"
 
 	// 复用项目真实路由来检查在途请求最终仍能返回根路径响应。
-	"study/routes"
+	"bluebell/routes"
 
 	// zap.NewNop 创建无输出日志器，测试不需要写日志文件。
 	"go.uber.org/zap"
