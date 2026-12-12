@@ -38,7 +38,9 @@ type AppConfig struct {
 	Mode string `mapstructure:"mode"`
 	// Port 是本服务的 TCP 端口，启动校验要求在 1 到 65535 之间。
 	Port int `mapstructure:"port"`
+	// 多个应用实例应配置不同的机器编号，供 Sonyflake 生成 ID。
 	MachineID uint16 `mapstructure:"machine_id"`
+	// Sonyflake 以这个日期为时间基准，格式为 YYYY-MM-DD。
 	StartTime string `mapstructure:"start_time"`
 }
 

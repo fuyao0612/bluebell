@@ -8,11 +8,12 @@ import (
 
 	ginzap "github.com/gin-contrib/zap"
 	"github.com/gin-gonic/gin"
+	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 )
 
-// Setup 使用调用方配置好的 Zap 日志器，创建并返回 HTTP 路由。
-func Setup(log *zap.Logger) *gin.Engine {
+// Setup 使用调用方提供的日志器和 MySQL 连接池创建 HTTP 路由。
+func Setup(log *zap.Logger, db *sqlx.DB) *gin.Engine {
 	// 在处理请求前注册中文翻译，初始化失败时由处理函数返回通用提示。
 	if err := controller.InitValidator(); err != nil {
 		log.Error("初始化参数校验翻译器失败", zap.Error(err))
@@ -34,11 +35,13 @@ func Setup(log *zap.Logger) *gin.Engine {
 		ginzap.RecoveryWithZap(log, true),
 	)
 
+	// 健康检查验证 HTTP 服务可以响应，测试也通过该路由检查在途请求。
 	router.GET("/ping", func(c *gin.Context) {
 		c.String(http.StatusOK, "ok")
 	})
 
-	router.GET("/signup", controller.SignUpHandler)
+	// 路由注册时将连接池交给注册处理器，请求到达后再执行业务逻辑。
+	router.GET("/signup", controller.SignUpHandler(db))
 
 	return router
 }

@@ -112,16 +112,17 @@ func run(configPath string) (runErr error) {
 		}
 	}()
 
+	// 注册请求需要生成用户 ID，启动阶段先配置共享生成器。
 	if err := snowflake.Init(cfg.App.StartTime, cfg.App.MachineID); err != nil {
-		 return fmt.Errorf("初始化 Snowflake: %w", err)
+		return fmt.Errorf("初始化 Snowflake: %w", err)
 	}
 
 	// 创建标准库 HTTP Server。结构体只保存设置，实际绑定端口在下面执行。
 	srv := &http.Server{
 		// ":端口"
 		Addr: fmt.Sprintf(":%d", cfg.App.Port),
-		// Gin 引擎实现 http.Handler。传入已有日志器后，请求日志和应用日志共用输出规则。
-		Handler: routes.Setup(log),
+		// Gin 引擎实现 http.Handler。路由复用应用日志器和启动时创建的连接池。
+		Handler: routes.Setup(log, mysqlPool),
 		// 限制读取完整请求头的时间，避免客户端长期占着连接只发送少量头部数据。
 		ReadHeaderTimeout: 5 * time.Second,
 		// 限制 keep-alive 连接在两次请求之间可以空闲多久。

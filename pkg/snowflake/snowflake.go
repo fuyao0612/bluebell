@@ -1,41 +1,49 @@
+// Package snowflake 封装 Sonyflake，为业务记录生成唯一 ID。
 package snowflake
 
-import(
+import (
 	"fmt"
-	"time"
 	"github.com/sony/sonyflake"
+	"time"
 )
 
-var(
+var (
+	// 应用启动时创建生成器，后续由请求处理流程共享。
 	sonyFlake *sonyflake.Sonyflake
+	// 部署多个实例时，机器编号用来区分各实例生成的 ID。
 	sonyMachineID uint16
 )
 
-func getMachineID()(uint16,error){
-	return sonyMachineID,nil
+// getMachineID 是 Sonyflake 初始化时读取机器编号的回调。
+func getMachineID() (uint16, error) {
+	return sonyMachineID, nil
 }
 
-func Init(startTime string,machineId uint16)(err error){
-	sonyMachineID=machineId
+// Init 读取起始日期和机器编号，创建应用共享的 ID 生成器。
+func Init(startTime string, machineId uint16) (err error) {
+	sonyMachineID = machineId
 	var st time.Time
-	st,err=time.Parse("2006-01-02",startTime)
-	if err!=nil{
+	// Go 用参考日期 2006-01-02 表示年、月、日的解析格式。
+	st, err = time.Parse("2006-01-02", startTime)
+	if err != nil {
 		return err
 	}
-	settings:=sonyflake.Settings{
-		StartTime:st,
-		MachineID:getMachineID,
+	// 起始时间用于计算 ID 的时间部分，机器编号由回调提供。
+	settings := sonyflake.Settings{
+		StartTime: st,
+		MachineID: getMachineID,
 	}
-	sonyFlake=sonyflake.NewSonyflake(settings)
+	sonyFlake = sonyflake.NewSonyflake(settings)
 	return
 }
 
-//生成ID
-func GenID()(id uint64,err error){
-	if sonyFlake==nil{
-		err=fmt.Errorf("sony flake not inited")
+// GenID 从共享生成器获取一个 ID，并通过 error 报告失败。
+func GenID() (id uint64, err error) {
+	// 启动时须先调用 Init，否则没有可用的生成器。
+	if sonyFlake == nil {
+		err = fmt.Errorf("sony flake not inited")
 		return
 	}
-	id,err=sonyFlake.NextID()
+	id, err = sonyFlake.NextID()
 	return
 }

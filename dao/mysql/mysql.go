@@ -3,7 +3,6 @@ package mysql
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net"
@@ -13,11 +12,12 @@ import (
 	"bluebell/settings"
 
 	mysqlDriver "github.com/go-sql-driver/mysql"
+	"github.com/jmoiron/sqlx"
 )
 
 // Open 创建连接池并完成启动探测。成功后由调用方负责关闭。
-// *sql.DB 管理多条连接，可以安全地被多个请求共享。
-func Open(ctx context.Context, cfg settings.MySQLConfig) (*sql.DB, error) {
+// *sqlx.DB 封装标准库连接池，可以由多个请求共享。
+func Open(ctx context.Context, cfg settings.MySQLConfig) (*sqlx.DB, error) {
 	// 由驱动构造 DSN，统一编码库名和参数。JoinHostPort 同时支持 IPv4 和 IPv6。
 	// 先创建驱动的默认配置对象。DSN 是后续连接时交给驱动的参数集合。
 	dsn := mysqlDriver.NewConfig()
@@ -38,8 +38,8 @@ func Open(ctx context.Context, cfg settings.MySQLConfig) (*sql.DB, error) {
 	// 三秒限制单次 TCP 拨号。下面的探测上下文另管整次启动检查。
 	dsn.Timeout = 3 * time.Second
 
-	// FormatDSN 按驱动规则生成连接串，sql.Open 据此创建连接池句柄。
-	pool, err := sql.Open("mysql", dsn.FormatDSN())
+	// FormatDSN 按驱动规则生成连接串，sqlx.Open 据此创建连接池句柄。
+	pool, err := sqlx.Open("mysql", dsn.FormatDSN())
 	// 驱动收到无效参数等问题时，这一步可能失败。
 	if err != nil {
 		// 返回 nil 池和包含阶段的错误，调用方无需登记资源清理。
@@ -50,7 +50,7 @@ func Open(ctx context.Context, cfg settings.MySQLConfig) (*sql.DB, error) {
 	// 限制空闲连接保留数量，便于在复用连接和服务端资源之间取舍。
 	pool.SetMaxIdleConns(cfg.MaxIdleConns)
 
-	// sql.Open 创建池，PingContext 实际验证地址、凭据和数据库是否可用。
+	// PingContext 实际验证地址、凭据和数据库是否可用。
 	// 从启动上下文派生五秒探测期限。父上下文提前取消时，探测也应停止。
 	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	// 退出 Open 时释放探测计时器。该 context 仅用于这次 Ping。

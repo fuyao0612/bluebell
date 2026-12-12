@@ -15,7 +15,7 @@ import (
 	// time 用于给测试等待设置上限，防止测试挂起。
 	"time"
 
-	// 复用项目真实路由来检查在途请求最终仍能返回根路径响应。
+	// 复用项目真实路由来检查在途请求最终仍能返回健康检查响应。
 	"bluebell/routes"
 
 	// zap.NewNop 创建无输出日志器，测试不需要写日志文件。
@@ -29,7 +29,7 @@ func TestServeGracefulShutdown(t *testing.T) {
 	// 测试关闭此通道后，处理器才继续执行，从而制造一个可控制的在途请求。
 	releaseHandler := make(chan struct{})
 	// 创建真正的 Gin 路由，但把日志输出交给无操作日志器。
-	router := routes.Setup(zap.NewNop())
+	router := routes.Setup(zap.NewNop(), nil)
 	// 构造只用于本测试的服务器，把等待逻辑放在真实路由之前。
 	srv := &http.Server{
 		// 适配成 http.Handler。w 用来写响应，r 携带请求及其上下文。
@@ -78,7 +78,7 @@ func TestServeGracefulShutdown(t *testing.T) {
 	// 后台请求会等待处理器释放，测试主 goroutine 要同时执行关机。
 	go func() {
 		// 使用系统实际分配的端口发送请求，覆盖真实网络读写。
-		response, err := client.Get("http://" + listener.Addr().String() + "/")
+		response, err := client.Get("http://" + listener.Addr().String() + "/ping")
 		// 连接失败或客户端超时时，走错误分支。
 		if err != nil {
 			// 让执行断言的测试 goroutine 收到请求错误。
