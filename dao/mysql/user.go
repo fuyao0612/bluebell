@@ -2,29 +2,46 @@ package mysql
 
 import (
 	"context"
+	"crypto/md5"
+	"encoding/hex"
+	"errors"
 
 	"bluebell/models"
 
 	"github.com/jmoiron/sqlx"
 )
 
+var secret = "fuyao0612"
+
 // CheckUserExist 通过统计匹配行数判断用户名是否已存在。
-func CheckUserExist(ctx context.Context, db *sqlx.DB, username string) (bool, error) {
+func CheckUserExist(ctx context.Context, db *sqlx.DB, username string) (err error) {
 	const query = "SELECT COUNT(*) FROM `user` WHERE username = ?"
 	// COUNT(*) 总会返回一行。没有匹配记录时，count 为 0。
 	var count int
 	// 单独传入 username 绑定问号，GetContext 将查询结果写入 count。
 	if err := db.GetContext(ctx, &count, query, username); err != nil {
-		return false, err
+		return err
 	}
-	return count > 0, nil
+	if count > 0 {
+		return errors.New("用户已存在")
+	}
+	return
 }
 
 // InsertUser 使用请求上下文执行用户记录的插入，并返回执行错误。
 func InsertUser(ctx context.Context, db *sqlx.DB, user *models.User) error {
+	// 对密码进行加密
+	password := encryptPassword(user.Password)
 	// 命名参数对应 User 结构体的 db 标签。
-	const query = "INSERT INTO `user` (user_id, username, password) VALUES (:user_id, :username, :password)"
+	const query = "INSERT INTO `user` (user_id, username, password) VALUES (?,?,?)"
 	// 用户 ID 已由调用方生成，因此这里只使用写入操作的错误结果。
-	_, err := db.NamedExecContext(ctx, query, user)
+	_, err := db.ExecContext(ctx, query, user.UserID, user.Username, password)
 	return err
+}
+
+// encryptPassword 对密码进行加密
+func encryptPassword(oPassword string) string {
+	h := md5.New()
+	h.Write([]byte(secret))
+	return hex.EncodeToString(h.Sum([]byte(oPassword)))
 }
