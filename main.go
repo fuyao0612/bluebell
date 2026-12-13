@@ -78,7 +78,7 @@ func run(configPath string) (runErr error) {
 	}
 
 	// 只传日志配置。返回值依次是可复用的日志器、文件清理函数和初始化错误。
-	log, closeLog, err := logger.New(cfg.Log)
+	log, closeLog, err := logger.New(cfg.Log, cfg.App.Mode == "dev")
 	if err != nil {
 		return fmt.Errorf("初始化日志: %w", err)
 	}
@@ -86,6 +86,9 @@ func run(configPath string) (runErr error) {
 	defer func() {
 		runErr = errors.Join(runErr, closeLog())
 	}()
+
+	restoreGlobals := zap.ReplaceGlobals(log)
+	defer restoreGlobals()
 
 	// 打开 MySQL 连接池并执行启动探测。
 	mysqlPool, err := mysql.Open(stopCtx, cfg.MySQL)

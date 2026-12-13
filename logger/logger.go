@@ -4,6 +4,8 @@ package logger
 import (
 	// errors.Is 和 errors.Join 分别用于识别文件不存在及合并日志清理错误。
 	"errors"
+	"io"
+
 	// fmt 用于给日志参数、文件和输出错误添加阶段信息。
 	"fmt"
 	// os 用于创建目录、识别路径类型并验证文件可写。
@@ -24,7 +26,7 @@ import (
 )
 
 // New 创建 JSON 文件日志器，并返回由调用方在退出时执行的清理函数。
-func New(cfg settings.LogConfig) (*zap.Logger, func() error, error) {
+func New(cfg settings.LogConfig, development bool) (*zap.Logger, func() error, error) {
 	// 先声明 Zap 认识的级别变量，后面用配置字符串填充。
 	var level zapcore.Level
 	// 显式拒绝空配置，避免空值被解析为默认 Info 级别。
@@ -65,8 +67,26 @@ func New(cfg settings.LogConfig) (*zap.Logger, func() error, error) {
 		MaxBackups: cfg.MaxBackups,
 	}
 	// NewJSONEncoder 生成 JSON 编码器。AddSync 把 writer 适配为输出接口，level 决定哪些条目能进入输出。
-	core := zapcore.NewCore(zapcore.NewJSONEncoder(encoderCfg), zapcore.AddSync(writer), level)
-	// 根据 Core 构造日志器，AddCaller 将日志调用所在的文件和行号写入日志。
+	// 文件日志沿用配置中的级别和轮转写入器。
+	core := zapcore.NewCore(
+		zapcore.NewConsoleEncoder(encoderCfg),
+		zapcore.AddSync(writer),
+		level,
+	)
+
+	if development {
+		// stdout 直接写入终端。只暴露 Write，退出时无需对终端执行文件 Sync。
+		stdout := zapcore.AddSync(struct{ io.Writer }{os.Stdout})
+		consoleCore := zapcore.NewCore(
+			zapcore.NewConsoleEncoder(encoderCfg),
+			stdout,
+			zapcore.DebugLevel,
+		)
+
+		// 同一条日志交给两个 Core，各自判断是否达到输出级别。
+		core = zapcore.NewTee(core, consoleCore)
+	}
+
 	log := zap.New(core, zap.AddCaller())
 
 	// Sync 同步 Zap 的输出。日志文件句柄由 Lumberjack 持有，需要单独关闭。
