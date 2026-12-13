@@ -41,3 +41,12 @@ func SignUp(ctx context.Context, db *sqlx.DB, p *models.ParamSignUp) error {
 	}
 	return nil
 }
+
+func Login(ctx context.Context, db *sqlx.DB, p *models.ParamLogin) (err error) {
+	// 从请求参数构造入库记录
+	user := &models.User{
+		Username: p.Username,
+		Password: p.Password,
+	}
+	return mysql.Login(ctx, db, user)
+}

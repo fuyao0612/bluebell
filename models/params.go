@@ -11,6 +11,6 @@ type ParamSignUp struct {
 
 // ParamLogin 描述登录请求中的用户名和密码。
 type ParamLogin struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Username string `json:"username" binding:"required"`
+	Password string `json:"password" binding:"required"`
 }

@@ -21,7 +21,7 @@ func SignUpHandler(db *sqlx.DB, log *zap.Logger) gin.HandlerFunc {
 		// 将 JSON 请求体绑定到注册参数，并执行 binding 标签声明的规则。
 		p := new(models.ParamSignUp)
 		if err := c.ShouldBindJSON(p); err != nil {
-			zap.L().Error("SignUp with inbalid param", zap.Error(err))
+			zap.L().Error("SignUp with invalid param", zap.Error(err))
 			// 格式错误返回通用提示，字段校验失败返回按字段组织的中文提示。
 			c.JSON(http.StatusOK, gin.H{
 				"msg": bindingErrorMessage(err),
@@ -52,15 +52,31 @@ func SignUpHandler(db *sqlx.DB, log *zap.Logger) gin.HandlerFunc {
 }
 
 // LoginHandler 读取并绑定登录参数。登录认证仍待实现。
-func LoginHandler(c *gin.Context) {
-	// 从请求体读取用户名和密码，绑定失败时沿用注册接口的错误格式。
-	p := new(models.ParamLogin)
-	if err := c.ShouldBindJSON(p); err != nil {
-		zap.L().Error("Login with inbalid param", zap.Error(err))
+func LoginHandler(db *sqlx.DB, log *zap.Logger) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// 1.获取参数请求及参数校验
+		p := new(models.ParamLogin)
+		if err := c.ShouldBindJSON(p); err != nil {
+			// 参数有误,直接返回响应
+			zap.L().Error("Login with invalid param", zap.Error(err))
+			// 格式错误返回通用提示，字段校验失败返回按字段组织的中文提示。
+			c.JSON(http.StatusOK, gin.H{
+				"msg": bindingErrorMessage(err),
+			})
+			return
+		}
+		// 2.业务逻辑处理
+		if err := logic.Login(c.Request.Context(), db, p); err != nil {
+			zap.L().Error("Login with invalid param", zap.Error(err))
+			c.JSON(http.StatusOK, gin.H{
+				"msg": "用户名或密码错误",
+			})
+			return
+		}
+		// 3.返回响应
 		c.JSON(http.StatusOK, gin.H{
-			"msg": bindingErrorMessage(err),
+			"msg": "登陆成功",
 		})
 		return
 	}
-	// 后续在绑定成功后验证用户名和密码，并根据认证结果返回响应。
 }

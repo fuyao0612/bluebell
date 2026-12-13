@@ -3,6 +3,7 @@ package mysql
 import (
 	"context"
 	"crypto/md5"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 
@@ -47,4 +48,26 @@ func encryptPassword(oPassword string) string {
 	h := md5.New()
 	h.Write([]byte(secret))
 	return hex.EncodeToString(h.Sum([]byte(oPassword)))
+}
+
+func Login(ctx context.Context, db *sqlx.DB, user *models.User) (err error) {
+	const query = "SELECT user_id,username,password FROM `user` WHERE username=?"
+	var dbUser models.User
+	err = db.GetContext(ctx, &dbUser, query, user.Username)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("用户不存在")
+	}
+
+	// 数据库查询失败
+	if err != nil {
+		return err
+	}
+
+	// 判断密码是否正确
+	password := encryptPassword(user.Password)
+	if password != dbUser.Password {
+		return errors.New("密码错误")
+	}
+	return
 }
