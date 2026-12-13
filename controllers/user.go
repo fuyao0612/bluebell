@@ -15,7 +15,7 @@ import (
 )
 
 // SignUpHandler 将共享连接池绑定到注册处理器。
-func SignUpHandler(db *sqlx.DB) gin.HandlerFunc {
+func SignUpHandler(db *sqlx.DB, log *zap.Logger) gin.HandlerFunc {
 	// 外层函数在注册路由时接收连接池，内层函数在每次请求到达时由 Gin 调用。
 	return func(c *gin.Context) {
 		// 将 JSON 请求体绑定到注册参数，并执行 binding 标签声明的规则。
@@ -36,7 +36,10 @@ func SignUpHandler(db *sqlx.DB) gin.HandlerFunc {
 			case errors.Is(err, bcrypt.ErrPasswordTooLong):
 				c.JSON(http.StatusBadRequest, gin.H{"msg": "密码不能超过 72 字节"})
 			default:
-				zap.L().Error("注册失败", zap.Error(err))
+				log.Error("注册失败",
+					zap.String("path", c.FullPath()),
+					zap.Error(err),
+				)
 				c.JSON(http.StatusInternalServerError, gin.H{"msg": "注册失败"})
 			}
 			return

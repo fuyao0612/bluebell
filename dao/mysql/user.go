@@ -13,6 +13,9 @@ import (
 
 var secret = "fuyao0612"
 
+// ErrUserExists 表示查询到了同名用户。
+var ErrUserExists = errors.New("用户已存在")
+
 // CheckUserExist 通过统计匹配行数判断用户名是否已存在。
 func CheckUserExist(ctx context.Context, db *sqlx.DB, username string) (err error) {
 	const query = "SELECT COUNT(*) FROM `user` WHERE username = ?"
@@ -23,7 +26,7 @@ func CheckUserExist(ctx context.Context, db *sqlx.DB, username string) (err erro
 		return err
 	}
 	if count > 0 {
-		return errors.New("用户已存在")
+		return ErrUserExists
 	}
 	return
 }

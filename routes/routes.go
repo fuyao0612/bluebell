@@ -41,7 +41,7 @@ func Setup(log *zap.Logger, db *sqlx.DB) *gin.Engine {
 	})
 
 	// 路由注册时将连接池交给注册处理器，请求到达后再执行业务逻辑。
-	router.GET("/signup", controller.SignUpHandler(db))
+	router.GET("/signup", controller.SignUpHandler(db, log))
 
 	return router
 }

@@ -3,7 +3,6 @@ package logic
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"bluebell/dao/mysql"
@@ -14,7 +13,7 @@ import (
 )
 
 // ErrUserExists 表示用户名已被占用，控制器据此返回冲突响应。
-var ErrUserExists = errors.New("用户已存在")
+var ErrUserExists = mysql.ErrUserExists
 
 // SignUp 检查用户名、生成用户 ID、计算密码哈希并保存用户。
 func SignUp(ctx context.Context, db *sqlx.DB, p *models.ParamSignUp) error {
