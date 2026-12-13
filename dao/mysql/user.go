@@ -15,7 +15,11 @@ import (
 var secret = "fuyao0612"
 
 // ErrUserExists 表示查询到了同名用户。
-var ErrUserExists = errors.New("用户已存在")
+var (
+	ErrUserExists          = errors.New("用户已存在")
+	ErrUserNotExist        = errors.New("用户不存在")
+	ErrUserInvalidPassword = errors.New("用户名或密码错误")
+)
 
 // CheckUserExist 通过统计匹配行数判断用户名是否已存在。
 func CheckUserExist(ctx context.Context, db *sqlx.DB, username string) (err error) {
@@ -56,7 +60,7 @@ func Login(ctx context.Context, db *sqlx.DB, user *models.User) (err error) {
 	err = db.GetContext(ctx, &dbUser, query, user.Username)
 
 	if errors.Is(err, sql.ErrNoRows) {
-		return errors.New("用户不存在")
+		return ErrUserNotExist
 	}
 
 	// 数据库查询失败
@@ -67,7 +71,7 @@ func Login(ctx context.Context, db *sqlx.DB, user *models.User) (err error) {
 	// 判断密码是否正确
 	password := encryptPassword(user.Password)
 	if password != dbUser.Password {
-		return errors.New("密码错误")
+		return ErrUserInvalidPassword
 	}
 	return
 }

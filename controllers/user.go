@@ -2,11 +2,10 @@
 package controllers
 
 import (
-	"errors"
-	"net/http"
-
+	"bluebell/dao/mysql"
 	"bluebell/logic"
 	"bluebell/models"
+	"errors"
 
 	"github.com/gin-gonic/gin"
 	"github.com/jmoiron/sqlx"
@@ -23,36 +22,34 @@ func SignUpHandler(db *sqlx.DB, log *zap.Logger) gin.HandlerFunc {
 		if err := c.ShouldBindJSON(p); err != nil {
 			zap.L().Error("SignUp with invalid param", zap.Error(err))
 			// 格式错误返回通用提示，字段校验失败返回按字段组织的中文提示。
-			c.JSON(http.StatusOK, gin.H{
-				"msg": bindingErrorMessage(err),
-			})
+			ResponseError(c, CodeInvalidParam)
 			return
 		}
 		// 将本次请求的上下文传给数据库操作，以便请求取消时终止等待。
 		if err := logic.SignUp(c.Request.Context(), db, p); err != nil {
 			switch {
-			case errors.Is(err, logic.ErrUserExists):
-				c.JSON(http.StatusConflict, gin.H{"msg": "用户已存在"})
+			//用户名已存在
+			case errors.Is(err, mysql.ErrUserExists):
+				ResponseError(c, CodeUserExist)
+			//密码格式错误
 			case errors.Is(err, bcrypt.ErrPasswordTooLong):
-				c.JSON(http.StatusBadRequest, gin.H{"msg": "密码不能超过 72 字节"})
+				ResponseErrorWithMsg(c, CodeInvalidParam, "密码不能超过 72 字节")
 			default:
 				log.Error("注册失败",
 					zap.String("path", c.FullPath()),
 					zap.Error(err),
 				)
-				c.JSON(http.StatusInternalServerError, gin.H{"msg": "注册失败"})
+				ResponseError(c, CodeServerBusy)
 			}
 			return
 		}
 		// 只有业务层确认写入成功后，才向客户端返回 success。
-		c.JSON(http.StatusOK, gin.H{
-			"msg": "success",
-		})
+		ResponseSuccess(c, CodeSuccess)
 	}
 }
 
 // LoginHandler 读取并绑定登录参数。登录认证仍待实现。
-func LoginHandler(db *sqlx.DB, log *zap.Logger) gin.HandlerFunc {
+func LoginHandler(db *sqlx.DB) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 1.获取参数请求及参数校验
 		p := new(models.ParamLogin)
@@ -60,23 +57,17 @@ func LoginHandler(db *sqlx.DB, log *zap.Logger) gin.HandlerFunc {
 			// 参数有误,直接返回响应
 			zap.L().Error("Login with invalid param", zap.Error(err))
 			// 格式错误返回通用提示，字段校验失败返回按字段组织的中文提示。
-			c.JSON(http.StatusOK, gin.H{
-				"msg": bindingErrorMessage(err),
-			})
+			ResponseError(c, CodeUserExist)
 			return
 		}
 		// 2.业务逻辑处理
 		if err := logic.Login(c.Request.Context(), db, p); err != nil {
 			zap.L().Error("Login with invalid param", zap.Error(err))
-			c.JSON(http.StatusOK, gin.H{
-				"msg": "用户名或密码错误",
-			})
+			ResponseError(c, CodeInvalidPassword)
 			return
 		}
 		// 3.返回响应
-		c.JSON(http.StatusOK, gin.H{
-			"msg": "登陆成功",
-		})
+		ResponseSuccess(c, CodeSuccess)
 		return
 	}
 }

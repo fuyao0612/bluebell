@@ -42,6 +42,7 @@ func SignUp(ctx context.Context, db *sqlx.DB, p *models.ParamSignUp) error {
 	return nil
 }
 
+// Login 用户登录
 func Login(ctx context.Context, db *sqlx.DB, p *models.ParamLogin) (err error) {
 	// 从请求参数构造入库记录
 	user := &models.User{
