@@ -3,6 +3,7 @@ module bluebell
 go 1.26.10
 
 require (
+	github.com/dgrijalva/jwt-go v3.2.0+incompatible
 	github.com/gin-contrib/zap v1.1.11
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-playground/locales v0.14.1

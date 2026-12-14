@@ -61,13 +61,14 @@ func LoginHandler(db *sqlx.DB) gin.HandlerFunc {
 			return
 		}
 		// 2.业务逻辑处理
-		if err := logic.Login(c.Request.Context(), db, p); err != nil {
+		token, err := logic.Login(c.Request.Context(), db, p)
+		if err != nil {
 			zap.L().Error("Login with invalid param", zap.Error(err))
 			ResponseError(c, CodeInvalidPassword)
 			return
 		}
 		// 3.返回响应
-		ResponseSuccess(c, CodeSuccess)
+		ResponseSuccess(c, token)
 		return
 	}
 }

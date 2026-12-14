@@ -2,6 +2,7 @@
 package logic
 
 import (
+	"bluebell/pkg/jwt"
 	"context"
 	"fmt"
 
@@ -40,11 +41,15 @@ func SignUp(ctx context.Context, db *sqlx.DB, p *models.ParamSignUp) error {
 }
 
 // Login 用户登录
-func Login(ctx context.Context, db *sqlx.DB, p *models.ParamLogin) (err error) {
+func Login(ctx context.Context, db *sqlx.DB, p *models.ParamLogin) (token string, err error) {
 	// 从请求参数构造入库记录
 	user := &models.User{
 		Username: p.Username,
 		Password: p.Password,
 	}
-	return mysql.Login(ctx, db, user)
+	if err := mysql.Login(ctx, db, user); err != nil {
+		return "", err
+	}
+	//生成jwt
+	return jwt.GenToken(int64(user.UserID), user.Username)
 }

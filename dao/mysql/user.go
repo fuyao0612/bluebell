@@ -73,5 +73,6 @@ func Login(ctx context.Context, db *sqlx.DB, user *models.User) (err error) {
 	if password != dbUser.Password {
 		return ErrUserInvalidPassword
 	}
+	user.UserID = dbUser.UserID
 	return
 }
