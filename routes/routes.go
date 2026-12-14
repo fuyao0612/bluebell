@@ -3,9 +3,8 @@ package routes
 
 import (
 	controller "bluebell/controllers"
-	"bluebell/pkg/jwt"
+	"bluebell/middlewares"
 	"net/http"
-	"strings"
 	"time"
 
 	ginzap "github.com/gin-contrib/zap"
@@ -38,7 +37,7 @@ func Setup(log *zap.Logger, db *sqlx.DB) *gin.Engine {
 	)
 
 	// 健康检查验证 HTTP 服务可以响应，测试也通过该路由检查在途请求。
-	router.GET("/ping", JWTAuthMiddleware(), func(c *gin.Context) {
+	router.GET("/ping", middlewares.JWTAuthMiddleware(), func(c *gin.Context) {
 		// 判断请求头是否有 有效的jwt
 		c.String(http.StatusOK, "pong")
 	})
@@ -57,43 +56,4 @@ func Setup(log *zap.Logger, db *sqlx.DB) *gin.Engine {
 	})
 
 	return router
-}
-
-func JWTAuthMiddleware() func(c *gin.Context) {
-	return func(c *gin.Context) {
-		// 暂定Token放在Header的Authorization中,并使用Bearer开头
-		//Authorization: Bearer xxxx.xxx.xxx
-		authHeader := c.Request.Header.Get("Authorization")
-		if authHeader == "" {
-			c.JSON(http.StatusOK, gin.H{
-				"code": 2003,
-				"msg":  "请求头中auth为空",
-			})
-			c.Abort()
-			return
-		}
-		//按空格分割
-		parts := strings.SplitN(authHeader, " ", 2)
-		if !(len(parts) == 2 && parts[0] == "Bearer") {
-			c.JSON(http.StatusOK, gin.H{
-				"code": 2004,
-				"msg":  "请求头中auth格式有误",
-			})
-			c.Abort()
-			return
-		}
-		//parts[1]是获取到的tokenString,使用定义好的JWT解析
-		mc, err := jwt.ParseToken(parts[1])
-		if err != nil {
-			c.JSON(http.StatusOK, gin.H{
-				"code": 2005,
-				"msg":  "无效的Token",
-			})
-			c.Abort()
-			return
-		}
-		//把当前请求的userID保存在上下文c上
-		c.Set("userID", mc.UserID)
-		c.Next() //后续的处理函数可以通过用c.Get("username")获取当前用户信息
-	}
 }

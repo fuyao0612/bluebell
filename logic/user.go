@@ -51,5 +51,5 @@ func Login(ctx context.Context, db *sqlx.DB, p *models.ParamLogin) (token string
 		return "", err
 	}
 	//生成jwt
-	return jwt.GenToken(int64(user.UserID), user.Username)
+	return jwt.GenToken(user.UserID, user.Username)
 }

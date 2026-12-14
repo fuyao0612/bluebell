@@ -38,12 +38,15 @@ func Init(startTime string, machineId uint16) (err error) {
 }
 
 // GenID 从共享生成器获取一个 ID，并通过 error 报告失败。
-func GenID() (id uint64, err error) {
+func GenID() (int64, error) {
 	// 启动时须先调用 Init，否则没有可用的生成器。
 	if sonyFlake == nil {
-		err = fmt.Errorf("sony flake not inited")
-		return
+		return 0, fmt.Errorf("sony flake not inited")
 	}
-	id, err = sonyFlake.NextID()
-	return
+	id, err := sonyFlake.NextID()
+	if err != nil {
+		return 0, err
+	}
+	// Sonyflake 的 ID 最多占 63 位，转换后仍在 int64 的范围内。
+	return int64(id), nil
 }
