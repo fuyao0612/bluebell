@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-const TokenExpireDuration = time.Hour * 2
-
 var mySecret = []byte("fuyao0612")
 
 type MyClaims struct {
@@ -16,14 +14,26 @@ type MyClaims struct {
 	jwt.StandardClaims
 }
 
-// GenToken 生成jxt
-func GenToken(userID int64, username string) (string, error) {
+// tokenExpireDuration 由应用启动时注入，签发时用它计算过期时间。
+var tokenExpireDuration time.Duration
+
+// Init 保存配置提供的 JWT 有效期，并拒绝非正值。
+func Init(expire time.Duration) error {
+	if expire <= 0 {
+		return errors.New("JWT 有效期必须大于 0")
+	}
+	tokenExpireDuration = expire
+	return nil
+}
+
+// GenToken 为已通过凭据验证的用户签发 JWT。
+func GenToken(userID int64) (string, error) {
 	// 创建一个我们自声明的数据
 	c := MyClaims{
 		userID,
 		"username",
 		jwt.StandardClaims{
-			ExpiresAt: time.Now().Add(TokenExpireDuration).Unix(), //过期时间
+			ExpiresAt: time.Now().Add(tokenExpireDuration).Unix(), //过期时间
 			Issuer:    "fuyao",                                    //签发人
 		},
 	}

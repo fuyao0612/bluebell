@@ -18,7 +18,7 @@ import (
 	"github.com/spf13/viper"
 )
 
-// Config 对应 YAML 的四个顶层配置块。main 按模块传递各块配置。
+// Config 对应 YAML 的顶层配置块。main 按模块传递各块配置。
 type Config struct {
 	// 接收 YAML 顶层 app，传给入口用于模式映射、监听端口和启动日志。
 	App AppConfig `mapstructure:"app"`
@@ -28,6 +28,14 @@ type Config struct {
 	MySQL MySQLConfig `mapstructure:"mysql"`
 	// 接收 YAML 顶层 redis，交给 Redis 模块创建客户端。
 	Redis RedisConfig `mapstructure:"redis"`
+
+	// 接收 YAML 顶层 auth，交给 JWT 模块初始化。
+	Auth AuthConfig `mapstructure:"auth"`
+}
+
+// AuthConfig 保存认证模块的配置。
+type AuthConfig struct {
+	JWTExpire int `mapstructure:"jwt_expire"` // JWT 有效期，单位为小时
 }
 
 // AppConfig 定义应用名称、Gin 运行模式和 HTTP 监听端口。

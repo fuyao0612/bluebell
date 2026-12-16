@@ -9,12 +9,11 @@ import (
 
 	ginzap "github.com/gin-contrib/zap"
 	"github.com/gin-gonic/gin"
-	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 )
 
-// Setup 使用调用方提供的日志器和 MySQL 连接池创建 HTTP 路由。
-func Setup(log *zap.Logger, db *sqlx.DB) *gin.Engine {
+// Setup 使用调用方提供的日志器注册 HTTP 路由和中间件。
+func Setup(log *zap.Logger) *gin.Engine {
 	// 在处理请求前注册中文翻译，初始化失败时由处理函数返回通用提示。
 	if err := controller.InitValidator(); err != nil {
 		log.Error("初始化参数校验翻译器失败", zap.Error(err))
@@ -36,18 +35,24 @@ func Setup(log *zap.Logger, db *sqlx.DB) *gin.Engine {
 		ginzap.RecoveryWithZap(log, true),
 	)
 
+	v1 := router.Group("/api/v1")
+
+	// 注册和登录先加入路由组，允许尚未取得 JWT 的客户端访问。
+	v1.POST("/signup", controller.SignUpHandler(log))
+	v1.POST("/login", controller.LoginHandler())
+
+	// 从这里开始注册的 v1 路由会先校验 JWT。
+	v1.Use(middlewares.JWTAuthMiddleware())
+
+	{
+		v1.GET("/community", controller.CommunityHandler)
+		v1.GET("/community/:id", controller.CommunityDetailHandler)
+	}
+
 	// 健康检查验证 HTTP 服务可以响应，测试也通过该路由检查在途请求。
-	router.GET("/ping", middlewares.JWTAuthMiddleware(), func(c *gin.Context) {
-		// 判断请求头是否有 有效的jwt
+	router.GET("/ping", func(c *gin.Context) {
 		c.String(http.StatusOK, "pong")
 	})
-
-	// 路由注册时将连接池交给注册处理器，请求到达后再执行业务逻辑。
-	router.POST("/signup", controller.SignUpHandler(db, log))
-
-	// 登录
-	router.POST("/login", controller.LoginHandler(db))
-
 	// 404
 	router.NoRoute(func(context *gin.Context) {
 		context.JSON(http.StatusOK, gin.H{

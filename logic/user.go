@@ -9,14 +9,12 @@ import (
 	"bluebell/dao/mysql"
 	"bluebell/models"
 	"bluebell/pkg/snowflake"
-
-	"github.com/jmoiron/sqlx"
 )
 
 // SignUp 检查用户名、生成用户 ID、计算密码哈希并保存用户。
-func SignUp(ctx context.Context, db *sqlx.DB, p *models.ParamSignUp) error {
+func SignUp(ctx context.Context, p *models.ParamSignUp) error {
 	// 查询失败和用户名已占用是两种结果，先检查查询错误。
-	if err := mysql.CheckUserExist(ctx, db, p.Username); err != nil {
+	if err := mysql.CheckUserExist(ctx, p.Username); err != nil {
 		return err
 	}
 
@@ -34,22 +32,22 @@ func SignUp(ctx context.Context, db *sqlx.DB, p *models.ParamSignUp) error {
 	}
 
 	// 使用 %w 保留底层错误，控制器仍可用 errors.Is 判断错误原因。
-	if err := mysql.InsertUser(ctx, db, user); err != nil {
+	if err := mysql.InsertUser(ctx, user); err != nil {
 		return fmt.Errorf("写入用户: %w", err)
 	}
 	return nil
 }
 
-// Login 用户登录
-func Login(ctx context.Context, db *sqlx.DB, p *models.ParamLogin) (token string, err error) {
-	// 从请求参数构造入库记录
+// Login 验证登录凭据，成功后用数据库中的用户 ID 签发 JWT。
+func Login(ctx context.Context, p *models.ParamLogin) (token string, err error) {
+	// 保存本次请求提交的用户名和密码，供 DAO 查询和验证。
 	user := &models.User{
 		Username: p.Username,
 		Password: p.Password,
 	}
-	if err := mysql.Login(ctx, db, user); err != nil {
+	if err := mysql.Login(ctx, user); err != nil {
 		return "", err
 	}
-	//生成jwt
-	return jwt.GenToken(user.UserID, user.Username)
+	// DAO 在验证成功后写回 UserID，签发时使用这个 ID。
+	return jwt.GenToken(user.UserID)
 }

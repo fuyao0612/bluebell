@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bluebell/pkg/jwt"
 	"context"
 	"errors"
 	"flag"
@@ -90,16 +91,14 @@ func run(configPath string) (runErr error) {
 	restoreGlobals := zap.ReplaceGlobals(log)
 	defer restoreGlobals()
 
-	// 打开 MySQL 连接池并执行启动探测。
-	mysqlPool, err := mysql.Open(stopCtx, cfg.MySQL)
-	// Open 失败时已经负责清理它创建的池，此处无需再次关闭。
-	if err != nil {
+	// 初始化 mysql 包共用的连接池，后续业务查询直接复用。
+	if err := mysql.Init(stopCtx, cfg.MySQL); err != nil {
 		return fmt.Errorf("初始化 MySQL: %w", err)
 	}
-	// 只有成功获取连接池后才登记清理。匿名函数在 run 返回时执行。
+
+	// 只有连接池初始化成功后，才登记退出时的清理操作。
 	defer func() {
-		// Close 停止池接受新查询，并等待已经发起的查询完成后关闭连接。
-		if err := mysqlPool.Close(); err != nil {
+		if err := mysql.Close(); err != nil {
 			runErr = errors.Join(runErr, fmt.Errorf("关闭 MySQL: %w", err))
 		}
 	}()
@@ -120,12 +119,17 @@ func run(configPath string) (runErr error) {
 		return fmt.Errorf("初始化 Snowflake: %w", err)
 	}
 
+	// 将 YAML 中以小时配置的有效期转换成 JWT 使用的时长。
+	if err := jwt.Init(time.Duration(cfg.Auth.JWTExpire) * time.Hour); err != nil {
+		return fmt.Errorf("初始化 JWT: %w", err)
+	}
+
 	// 创建标准库 HTTP Server。结构体只保存设置，实际绑定端口在下面执行。
 	srv := &http.Server{
 		// ":端口"
 		Addr: fmt.Sprintf(":%d", cfg.App.Port),
-		// Gin 引擎实现 http.Handler。路由复用应用日志器和启动时创建的连接池。
-		Handler: routes.Setup(log, mysqlPool),
+		// Gin 引擎实现 http.Handler，路由和应用入口共用日志器。
+		Handler: routes.Setup(log),
 		// 限制读取完整请求头的时间，避免客户端长期占着连接只发送少量头部数据。
 		ReadHeaderTimeout: 5 * time.Second,
 		// 限制 keep-alive 连接在两次请求之间可以空闲多久。

@@ -8,14 +8,13 @@ import (
 	"errors"
 
 	"github.com/gin-gonic/gin"
-	"github.com/jmoiron/sqlx"
 	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 )
 
-// SignUpHandler 将共享连接池绑定到注册处理器。
-func SignUpHandler(db *sqlx.DB, log *zap.Logger) gin.HandlerFunc {
-	// 外层函数在注册路由时接收连接池，内层函数在每次请求到达时由 Gin 调用。
+// SignUpHandler 创建复用应用日志器的注册处理器。
+func SignUpHandler(log *zap.Logger) gin.HandlerFunc {
+	// 外层函数在注册路由时保存日志器，Gin 在每次请求到达时调用内层函数。
 	return func(c *gin.Context) {
 		// 将 JSON 请求体绑定到注册参数，并执行 binding 标签声明的规则。
 		p := new(models.ParamSignUp)
@@ -26,7 +25,7 @@ func SignUpHandler(db *sqlx.DB, log *zap.Logger) gin.HandlerFunc {
 			return
 		}
 		// 将本次请求的上下文传给数据库操作，以便请求取消时终止等待。
-		if err := logic.SignUp(c.Request.Context(), db, p); err != nil {
+		if err := logic.SignUp(c.Request.Context(), p); err != nil {
 			switch {
 			//用户名已存在
 			case errors.Is(err, mysql.ErrUserExists):
@@ -48,8 +47,8 @@ func SignUpHandler(db *sqlx.DB, log *zap.Logger) gin.HandlerFunc {
 	}
 }
 
-// LoginHandler 读取并绑定登录参数。登录认证仍待实现。
-func LoginHandler(db *sqlx.DB) gin.HandlerFunc {
+// LoginHandler 创建用于校验登录参数并返回 JWT 的处理器。
+func LoginHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 1.获取参数请求及参数校验
 		p := new(models.ParamLogin)
@@ -61,7 +60,7 @@ func LoginHandler(db *sqlx.DB) gin.HandlerFunc {
 			return
 		}
 		// 2.业务逻辑处理
-		token, err := logic.Login(c.Request.Context(), db, p)
+		token, err := logic.Login(c.Request.Context(), p)
 		if err != nil {
 			zap.L().Error("Login with invalid param", zap.Error(err))
 			ResponseError(c, CodeInvalidPassword)

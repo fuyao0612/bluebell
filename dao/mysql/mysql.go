@@ -15,6 +15,28 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
+// db 是 mysql 包共用的连接池，由应用启动时初始化。
+var db *sqlx.DB
+
+// Init 在启动阶段创建并探测连接池，成功后交给 mysql 包内各查询复用。
+func Init(ctx context.Context, cfg settings.MySQLConfig) error {
+	pool, err := Open(ctx, cfg)
+	if err != nil {
+		return err
+	}
+
+	db = pool
+	return nil
+}
+
+// Close 由应用退出流程调用，释放 Init 创建的连接池。
+func Close() error {
+	if db == nil {
+		return nil
+	}
+	return db.Close()
+}
+
 // Open 创建连接池并完成启动探测。成功后由调用方负责关闭。
 // *sqlx.DB 封装标准库连接池，可以由多个请求共享。
 func Open(ctx context.Context, cfg settings.MySQLConfig) (*sqlx.DB, error) {
