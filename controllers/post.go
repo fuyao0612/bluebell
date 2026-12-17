@@ -5,8 +5,10 @@ import (
 	"bluebell/models"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
+	"strconv"
 )
 
+// CreatePostHandler 创建帖子
 func CreatePostHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 1.获取参数和参数校验
@@ -20,6 +22,7 @@ func CreatePostHandler() gin.HandlerFunc {
 		userID, err := GetCurrentUser(c)
 		if err != nil {
 			ResponseError(c, CodeNeedLogin)
+			return
 		}
 		p.AuthorID = userID
 
@@ -31,5 +34,29 @@ func CreatePostHandler() gin.HandlerFunc {
 		}
 		//3.返回响应
 		ResponseSuccess(c, nil)
+	}
+}
+
+// GetPostDetailHandler 获取帖子详情
+func GetPostDetailHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		//1.获取参数和参数校验
+		postID := c.Param("id")
+		id, err := strconv.ParseInt(postID, 10, 64)
+		if err != nil {
+			ResponseError(c, CodeInvalidParam)
+			return
+		}
+
+		//2.查询帖子
+		data, err := logic.GetPostDetail(id)
+		if err != nil {
+			zap.L().Error("logic.GetPostDetail(id)  failed", zap.Error(err))
+			ResponseError(c, CodeServerBusy)
+			return
+		}
+
+		//3.返回响应
+		ResponseSuccess(c, data)
 	}
 }

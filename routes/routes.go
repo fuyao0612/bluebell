@@ -38,16 +38,23 @@ func Setup(log *zap.Logger) *gin.Engine {
 	v1 := router.Group("/api/v1")
 
 	// 注册和登录先加入路由组，允许尚未取得 JWT 的客户端访问。
+	//注册
 	v1.POST("/signup", controller.SignUpHandler(log))
+	//登录
 	v1.POST("/login", controller.LoginHandler())
 
 	// 从这里开始注册的 v1 路由会先校验 JWT。
 	v1.Use(middlewares.JWTAuthMiddleware())
 
 	{
+		//获取全部社区信息
 		v1.GET("/community", controller.CommunityHandler)
+		//根据id获取社区信息
 		v1.GET("/community/:id", controller.CommunityDetailHandler)
+		//创建帖子
 		v1.POST("/post", controller.CreatePostHandler())
+		//获取帖子详情
+		v1.GET("/post/:id", controller.GetPostDetailHandler())
 	}
 
 	// 健康检查验证 HTTP 服务可以响应，测试也通过该路由检查在途请求。
