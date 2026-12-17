@@ -33,3 +33,26 @@ func GetPostAuth(id int64) (AuthName string, err error) {
 	}
 	return
 }
+
+func GetPostList(Page int64, PageSize int64) (posts []*models.PostDetail, err error) {
+	sqlStr := `SELECT p.post_id,
+       p.author_id,
+       p.community_id,
+       p.status,
+       p.title,
+       p.content,
+       p.create_time,
+       COALESCE(u.username, '') AS author_name
+		FROM post AS p
+		LEFT JOIN user AS u ON p.author_id = u.user_id
+		ORDER BY p.create_time DESC, p.post_id DESC
+		LIMIT ? OFFSET ?;`
+	offset := (Page - 1) * PageSize
+	if err := db.Select(&posts, sqlStr, PageSize, offset); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			zap.L().Warn("there is no post in db")
+			err = nil
+		}
+	}
+	return
+}

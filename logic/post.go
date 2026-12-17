@@ -35,3 +35,10 @@ func GetPostDetail(id int64) (data models.PostDetail, err error) {
 		AuthorName: authorName,
 	}, nil
 }
+
+func GetPostList(Page int64, PageSize int64) (data []*models.PostDetail, err error) {
+
+	data, err = mysql.GetPostList(Page, PageSize)
+
+	return
+}

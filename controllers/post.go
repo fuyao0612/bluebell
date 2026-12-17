@@ -60,3 +60,21 @@ func GetPostDetailHandler() gin.HandlerFunc {
 		ResponseSuccess(c, data)
 	}
 }
+
+// GetPostListHandler 获取帖子列表接口
+func GetPostListHandler() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		//获取数据
+		page, err := strconv.ParseInt(c.DefaultQuery("page", "1"), 10, 64)
+		pageSize, err := strconv.ParseInt(c.DefaultQuery("page_size", "10"), 10, 64)
+
+		data, err := logic.GetPostList(page, pageSize)
+		if err != nil {
+			zap.L().Error("logic.GetPostDetail(id)  failed", zap.Error(err))
+			ResponseError(c, CodeServerBusy)
+			return
+		}
+		//返回响应
+		ResponseSuccess(c, data)
+	}
+}

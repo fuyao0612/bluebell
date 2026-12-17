@@ -14,5 +14,5 @@ type Post struct {
 
 type PostDetail struct {
 	Post
-	AuthorName string `json:"author_name"`
+	AuthorName string `json:"author_name" db:"author_name"`
 }

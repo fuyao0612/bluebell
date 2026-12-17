@@ -55,6 +55,8 @@ func Setup(log *zap.Logger) *gin.Engine {
 		v1.POST("/post", controller.CreatePostHandler())
 		//获取帖子详情
 		v1.GET("/post/:id", controller.GetPostDetailHandler())
+		//分页查询帖子
+		v1.GET("/post", controller.GetPostListHandler())
 	}
 
 	// 健康检查验证 HTTP 服务可以响应，测试也通过该路由检查在途请求。
