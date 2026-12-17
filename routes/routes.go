@@ -47,6 +47,7 @@ func Setup(log *zap.Logger) *gin.Engine {
 	{
 		v1.GET("/community", controller.CommunityHandler)
 		v1.GET("/community/:id", controller.CommunityDetailHandler)
+		v1.POST("/post", controller.CreatePostHandler())
 	}
 
 	// 健康检查验证 HTTP 服务可以响应，测试也通过该路由检查在途请求。
