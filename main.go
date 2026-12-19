@@ -104,12 +104,12 @@ func run(configPath string) (runErr error) {
 	}()
 
 	// 创建 Redis 客户端并验证 PING
-	redisClient, err := redis.Open(stopCtx, cfg.Redis)
-	if err != nil {
+	if err := redis.Init(stopCtx, cfg.Redis); err != nil {
 		return fmt.Errorf("初始化 Redis: %w", err)
 	}
+
 	defer func() {
-		if err := redisClient.Close(); err != nil {
+		if err := redis.Close(); err != nil {
 			runErr = errors.Join(runErr, fmt.Errorf("关闭 Redis: %w", err))
 		}
 	}()

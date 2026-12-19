@@ -22,6 +22,28 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
+// client 是应用启动后由 Redis DAO 共用的客户端。
+var client *redis.Client
+
+// Init 创建并探测客户端，成功后交给包内的 DAO 共用。
+func Init(ctx context.Context, cfg settings.RedisConfig) error {
+	redisClient, err := Open(ctx, cfg)
+	if err != nil {
+		return err
+	}
+
+	client = redisClient
+	return nil
+}
+
+// Close 由应用退出流程调用，释放 Redis 客户端的连接池。
+func Close() error {
+	if client == nil {
+		return nil
+	}
+	return client.Close()
+}
+
 // Open 创建并探测 Redis 客户端。成功后由调用方负责关闭。
 // redis.Client 内部维护连接池，可供多个请求并发使用。
 func Open(ctx context.Context, cfg settings.RedisConfig) (*redis.Client, error) {

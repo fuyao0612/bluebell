@@ -27,8 +27,13 @@ func CreatePostHandler() gin.HandlerFunc {
 		p.AuthorID = userID
 
 		// 2.创建帖子
-		if err := logic.CreatePost(p); err != nil {
-			zap.L().Error("logic.CreatePost(p) failed", zap.Error(err))
+		// 从 Gin 的 c 取出这次 HTTP 请求的标准库 context。
+		// 业务层会把它继续交给 Redis DAO，用于这一次登记操作。
+		ctx := c.Request.Context()
+
+		// 调用业务层生成帖子 ID，并依次写入 MySQL 和 Redis。
+		if err := logic.CreatePost(ctx, p); err != nil {
+			zap.L().Error("创建帖子失败", zap.Error(err))
 			ResponseError(c, CodeServerBusy)
 			return
 		}

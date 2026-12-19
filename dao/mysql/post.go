@@ -7,11 +7,23 @@ import (
 	"go.uber.org/zap"
 )
 
-func CreatePost(p *models.Post) (err error) {
-	sqlStr := "INSERT INTO post (post_id,title,content,author_id,community_id)values (?,?,?,?,?)"
+// CreatePost 将业务层准备好的帖子写入 MySQL。
+func CreatePost(p *models.Post) error {
+	const query = `INSERT INTO post
+        (post_id, title, content, author_id, community_id, create_time)
+        VALUES (?, ?, ?, ?, ?, ?)`
 
-	_, err = db.Exec(sqlStr, p.ID, p.Title, p.Content, p.AuthorID, p.CommunityID)
-	return
+	_, err := db.Exec(
+		query,
+		p.ID,
+		p.Title,
+		p.Content,
+		p.AuthorID,
+		p.CommunityID,
+		p.CreateTime,
+	)
+
+	return err
 }
 
 func GetPostDetail(id int64) (models.Post, error) {

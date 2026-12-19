@@ -19,6 +19,8 @@ func InitValidator() error {
 	return err
 }
 
+var trans ut.Translator
+
 // 多次创建路由时，复用共享校验器的首次初始化结果。
 var validatorTranslator = sync.OnceValues(func() (ut.Translator, error) {
 	// ShouldBindJSON 使用这个校验器，翻译规则也要注册到同一个实例。
@@ -29,7 +31,7 @@ var validatorTranslator = sync.OnceValues(func() (ut.Translator, error) {
 
 	// 中文既是支持的语言，也是没有指定语言时使用的默认语言。
 	locale := zh.New()
-	trans := ut.New(locale, locale).GetFallback()
+	trans = ut.New(locale, locale).GetFallback()
 	if err := zhTranslations.RegisterDefaultTranslations(v, trans); err != nil {
 		return nil, err
 	}
@@ -45,24 +47,11 @@ var validatorTranslator = sync.OnceValues(func() (ut.Translator, error) {
 	return trans, nil
 })
 
-// bindingErrorMessage 按字段返回中文校验提示，其他绑定错误统一提示参数有误。
-func bindingErrorMessage(err error) any {
-	// JSON 语法错误等绑定失败没有字段校验结果，直接走通用提示。
-	// errors.As 可从被其他错误包装的结果里提取字段校验错误。
-	var validationErrors validator.ValidationErrors
-	if errors.As(err, &validationErrors) {
-		if trans, initErr := validatorTranslator(); initErr == nil {
-			messages := make(map[string]string, len(validationErrors))
-			for _, fieldError := range validationErrors {
-				// 去掉结构体名前缀，保留完整的字段路径。
-				_, field, found := strings.Cut(fieldError.Namespace(), ".")
-				if !found {
-					field = fieldError.Field()
-				}
-				messages[field] = fieldError.Translate(trans)
-			}
-			return messages
-		}
+// removeTopStruct 去除提示信息中的结构体名称
+func removeTopStruct(fields map[string]string) map[string]string {
+	res := map[string]string{}
+	for field, err := range fields {
+		res[field[strings.Index(field, ".")+1:]] = err
 	}
-	return "请求参数有误"
+	return res
 }
