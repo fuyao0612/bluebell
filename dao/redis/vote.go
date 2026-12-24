@@ -104,7 +104,7 @@ func VoteForPost(ctx context.Context, userID, postID int64, direction int8) erro
 				pipe.ZIncrBy(ctx, scoreKey, scoreChange, postMember)
 
 				if direction == 0 {
-					// 取消投票时移除用户成员，之后查旧票会按 0 处理。
+					// 取消投票时移除用户成员，之后查旧票会按 0 处理
 					pipe.ZRem(ctx, votedKey, userMember)
 				} else {
 					// 保存的是最新方向。改票时，ZAdd 会更新同一个成员的分数。

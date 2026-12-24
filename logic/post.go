@@ -31,6 +31,7 @@ func CreatePost(ctx context.Context, p *models.Post) error {
 	return redis.RecordPost(ctx, p.ID, p.CreateTime)
 }
 
+// GetPostDetail 获取帖子详情
 func GetPostDetail(id int64) (data models.PostDetail, err error) {
 	post, err := mysql.GetPostDetail(id)
 	if err != nil {
@@ -52,4 +53,35 @@ func GetPostList(Page int64, PageSize int64) (data []*models.PostDetail, err err
 	data, err = mysql.GetPostList(Page, PageSize)
 
 	return
+}
+
+func GetPostList2(ctx context.Context, page, pageSize int64, order string) ([]*models.PostDetail, error) {
+	// Redis 决定这一页有哪些帖子，以及它们的先后顺序。
+	ids, err := redis.GetPostIDs(ctx, page, pageSize, order)
+	if err != nil {
+		return nil, err
+	}
+
+	// MySQL 按这一批 ID 一次查出帖子详情和作者名。
+	posts, err := mysql.GetPostsByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+
+	// 用帖子 ID 做 key，方便后面按 Redis 的排序逐个取出详情。
+	postsByID := make(map[int64]*models.PostDetail, len(posts))
+	for _, post := range posts {
+		postsByID[post.ID] = post
+	}
+
+	// 遍历 ids 保留 Redis 的顺序。某个 ID 在 MySQL 查不到时，跳过它。
+	// 空页时返回空切片，前端收到的 data 是 []。
+	result := make([]*models.PostDetail, 0, len(posts))
+	for _, id := range ids {
+		if post, ok := postsByID[id]; ok {
+			result = append(result, post)
+		}
+	}
+
+	return result, nil
 }

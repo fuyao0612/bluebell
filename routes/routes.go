@@ -56,7 +56,8 @@ func Setup(log *zap.Logger) *gin.Engine {
 		//获取帖子详情
 		v1.GET("/post/:id", controller.GetPostDetailHandler())
 		//分页查询帖子
-		v1.GET("/post", controller.GetPostListHandler())
+		v1.GET("/posts", controller.GetPostListHandler())
+		v1.GET("/posts2", controller.GetPostListHandler2())
 		//投票
 		v1.POST("/vote", controller.PostVoteController())
 	}

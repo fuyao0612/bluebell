@@ -71,9 +71,55 @@ func GetPostListHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		//获取数据
 		page, err := strconv.ParseInt(c.DefaultQuery("page", "1"), 10, 64)
+		if err != nil {
+			ResponseError(c, CodeInvalidParam)
+			return
+		}
+
 		pageSize, err := strconv.ParseInt(c.DefaultQuery("page_size", "10"), 10, 64)
+		if err != nil {
+			ResponseError(c, CodeInvalidParam)
+			return
+		}
 
 		data, err := logic.GetPostList(page, pageSize)
+		if err != nil {
+			zap.L().Error("logic.GetPostDetail(id)  failed", zap.Error(err))
+			ResponseError(c, CodeServerBusy)
+			return
+		}
+		//返回响应
+		ResponseSuccess(c, data)
+	}
+}
+
+// GetPostListHandler2 升级版获取帖子列表接口
+// 根据前端传来的参数(时间或者分数排序)动态获取帖子列表
+// 1.获取参数
+// 2.去redis查询id列表
+// 3.根据id去数据库获取帖子详细信息
+func GetPostListHandler2() gin.HandlerFunc {
+	//GET请求参数:/api/v1/post2?page=1&size=10&order=time
+	return func(c *gin.Context) {
+		//获取数据
+		page, err := strconv.ParseInt(c.DefaultQuery("page", "1"), 10, 64)
+		if err != nil {
+			ResponseError(c, CodeInvalidParam)
+			return
+		}
+		pageSize, err := strconv.ParseInt(c.DefaultQuery("page_size", "10"), 10, 64)
+		if err != nil {
+			ResponseError(c, CodeInvalidParam)
+			return
+		}
+		order := c.DefaultQuery("order", "time")
+		// 只允许按发布时间或热度排序。
+		if order != "time" && order != "score" {
+			ResponseErrorWithMsg(c, CodeInvalidParam, "order 只能是 time 或 score")
+			return
+		}
+
+		data, err := logic.GetPostList2(c, page, pageSize, order)
 		if err != nil {
 			zap.L().Error("logic.GetPostDetail(id)  failed", zap.Error(err))
 			ResponseError(c, CodeServerBusy)

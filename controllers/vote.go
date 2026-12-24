@@ -21,13 +21,12 @@ func PostVoteController() gin.HandlerFunc {
 				ResponseError(c, CodeInvalidParam)
 				return
 			}
-
 			messages := removeTopStruct(validationErrors.Translate(trans))
 			ResponseErrorWithMsg(c, CodeInvalidParam, messages)
 			return
 		}
 
-		// 作者身份来自 JWT 中间件保存的用户 ID。
+		// JWT 中间件保存的用户 ID。
 		userID, err := GetCurrentUser(c)
 		if err != nil {
 			ResponseError(c, CodeNeedLogin)
