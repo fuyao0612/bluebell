@@ -1,0 +1,315 @@
+basePath: /api/v1
+definitions:
+  controllers.ResCode:
+    enum:
+    - 1000
+    - 1001
+    - 1002
+    - 1003
+    - 1004
+    - 1005
+    - 1006
+    - 1007
+    - 1008
+    - 1009
+    format: int64
+    type: integer
+    x-enum-varnames:
+    - CodeSuccess
+    - CodeInvalidParam
+    - CodeUserExist
+    - CodeUserNotExist
+    - CodeInvalidPassword
+    - CodeServerBusy
+    - CodeNeedLogin
+    - CodeInvalidToken
+    - CodeCommunityNotExist
+    - CodePostNotExist
+  controllers.ResponseData:
+    properties:
+      code:
+        $ref: '#/definitions/controllers.ResCode'
+      data: {}
+      msg: {}
+    type: object
+  models.Community:
+    properties:
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
+  models.CommunityDetail:
+    properties:
+      create_time:
+        type: string
+      id:
+        type: integer
+      introduction:
+        type: string
+      name:
+        type: string
+    type: object
+  models.ParamCreatePost:
+    properties:
+      community_id:
+        type: integer
+      content:
+        maxLength: 8192
+        type: string
+      title:
+        maxLength: 128
+        type: string
+    required:
+    - community_id
+    - content
+    - title
+    type: object
+  models.ParamVoteData:
+    properties:
+      direction:
+        description: |-
+          用指针区分「没传 direction」和「传了 0」。
+          没传时是 nil，传 "0" 时指针指向数值 0。
+          required 检查有没有值，oneof 检查值是否为 -1、0 或 1。
+        enum:
+        - -1
+        - 0
+        - 1
+        example: "0"
+        type: string
+      post_id:
+        description: 保留 ,string，客户端用字符串传帖子 ID。
+        example: "0"
+        type: string
+    required:
+    - direction
+    - post_id
+    type: object
+  models.PostDetail:
+    properties:
+      author_id:
+        example: "0"
+        type: string
+      author_name:
+        type: string
+      community:
+        $ref: '#/definitions/models.CommunityDetail'
+      community_id:
+        type: integer
+      content:
+        type: string
+      create_time:
+        type: string
+      id:
+        example: "0"
+        type: string
+      status:
+        type: integer
+      title:
+        type: string
+      vote_num:
+        type: integer
+    type: object
+info:
+  contact: {}
+  description: Bluebell 社区项目的接口文档
+  title: Bluebell API
+  version: "1.0"
+paths:
+  /community:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/controllers.ResponseData'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/models.Community'
+                  type: array
+              type: object
+      summary: 查询社区列表
+      tags:
+      - 社区
+  /community/{id}:
+    get:
+      parameters:
+      - description: 社区 ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/controllers.ResponseData'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.CommunityDetail'
+              type: object
+      summary: 查询社区详情
+      tags:
+      - 社区
+  /post:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 帖子
+        in: body
+        name: post
+        required: true
+        schema:
+          $ref: '#/definitions/models.ParamCreatePost'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/controllers.ResponseData'
+            - properties:
+                data:
+                  type: string
+              type: object
+      security:
+      - BearerAuth: []
+      summary: 创建帖子
+      tags:
+      - 帖子
+  /post/{id}:
+    get:
+      parameters:
+      - description: 帖子 ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/controllers.ResponseData'
+            - properties:
+                data:
+                  $ref: '#/definitions/models.PostDetail'
+              type: object
+      summary: 查询帖子详情
+      tags:
+      - 帖子
+  /posts:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/controllers.ResponseData'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/models.PostDetail'
+                  type: array
+              type: object
+      summary: 查询发布时间列表
+      tags:
+      - 帖子
+  /posts2:
+    get:
+      description: 可选社区筛选，按发布时间或热度降序分页
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        name: page_size
+        type: integer
+      - description: 所属社区 ID，省略时查询全站
+        in: query
+        name: community_id
+        type: integer
+      - default: time
+        description: 排序方式
+        enum:
+        - time
+        - score
+        in: query
+        name: order
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/controllers.ResponseData'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/models.PostDetail'
+                  type: array
+              type: object
+      summary: 查询排序帖子列表
+      tags:
+      - 帖子
+  /vote:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 帖子 ID 和投票方向
+        in: body
+        name: vote
+        required: true
+        schema:
+          $ref: '#/definitions/models.ParamVoteData'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/controllers.ResponseData'
+      security:
+      - BearerAuth: []
+      summary: 投票或取消投票
+      tags:
+      - 帖子
+securityDefinitions:
+  BearerAuth:
+    description: 请输入 Bearer 加一个空格，再填登录接口返回的 JWT
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

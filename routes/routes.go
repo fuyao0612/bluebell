@@ -4,9 +4,12 @@ package routes
 import (
 	controller "bluebell/controllers"
 	"bluebell/middlewares"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 	"net/http"
 	"time"
 
+	_ "bluebell/docs"
 	ginzap "github.com/gin-contrib/zap"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -34,7 +37,7 @@ func Setup(log *zap.Logger) *gin.Engine {
 		// 第二个中间件捕获处理器的 panic 并记录错误。true 表示在恢复日志中附上堆栈。
 		ginzap.RecoveryWithZap(log, true),
 	)
-
+	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	v1 := router.Group("/api/v1")
 
 	// 注册和登录先加入路由组，允许尚未取得 JWT 的客户端访问。
@@ -43,21 +46,19 @@ func Setup(log *zap.Logger) *gin.Engine {
 	//登录
 	v1.POST("/login", controller.LoginHandler())
 
+	// 社区和帖子允许游客浏览，写入操作需要 JWT。
+	v1.GET("/community", controller.CommunityHandler)
+	v1.GET("/community/:id", controller.CommunityDetailHandler)
+	v1.GET("/post/:id", controller.GetPostDetailHandler())
+	v1.GET("/posts", controller.GetPostListHandler())
+	v1.GET("/posts2", controller.GetPostListHandler2())
+
 	// 从这里开始注册的 v1 路由会先校验 JWT。
 	v1.Use(middlewares.JWTAuthMiddleware())
 
 	{
-		//获取全部社区信息
-		v1.GET("/community", controller.CommunityHandler)
-		//根据id获取社区信息
-		v1.GET("/community/:id", controller.CommunityDetailHandler)
 		//创建帖子
 		v1.POST("/post", controller.CreatePostHandler())
-		//获取帖子详情
-		v1.GET("/post/:id", controller.GetPostDetailHandler())
-		//分页查询帖子
-		v1.GET("/posts", controller.GetPostListHandler())
-		v1.GET("/posts2", controller.GetPostListHandler2())
 		//投票
 		v1.POST("/vote", controller.PostVoteController())
 	}

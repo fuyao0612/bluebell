@@ -1,87 +1,131 @@
 package logic
 
 import (
+	"context"
+	"time"
+
 	"bluebell/dao/mysql"
 	"bluebell/dao/redis"
 	"bluebell/models"
 	"bluebell/pkg/snowflake"
-	"context"
-	"time"
 )
 
-// CreatePost 生成帖子 ID，将帖子保存到 MySQL，再登记到 Redis。
+// CreatePost 生成帖子 ID，先保存帖子正文，再登记 Redis 排序和社区索引。
 func CreatePost(ctx context.Context, p *models.Post) error {
-	// 帖子 ID 由服务端生成。
+	// 社区必须存在，避免写入前端无法浏览的帖子。
+	if _, err := mysql.GetCommunityDetailByID(ctx, p.CommunityID); err != nil {
+		return err
+	}
 	postID, err := snowflake.GenID()
 	if err != nil {
 		return err
 	}
 	p.ID = postID
-
-	// 由服务端确定发布时间，并统一到秒。
-	// MySQL 和 Redis 都使用这个值，两边就能对应到同一篇帖子的发布时间
+	// MySQL 和 Redis 共用同一个发布时间，统一精确到秒。
 	p.CreateTime = time.Now().Truncate(time.Second)
-
-	// 先保存帖子正文、作者 ID、社区 ID 等数据。
-	if err := mysql.CreatePost(p); err != nil {
+	if err := mysql.CreatePost(ctx, p); err != nil {
 		return err
 	}
-
-	// 用已经写入 MySQL 的帖子 ID 和发布时间登记 Redis。
-	return redis.RecordPost(ctx, p.ID, p.CreateTime)
+	return redis.RecordPost(ctx, p.ID, p.CommunityID, p.CreateTime)
 }
 
-// GetPostDetail 获取帖子详情
-func GetPostDetail(id int64) (data models.PostDetail, err error) {
-	post, err := mysql.GetPostDetail(id)
-	if err != nil {
-		return models.PostDetail{}, err
-	}
-	authorName, err := mysql.GetPostAuth(post.AuthorID)
-	if err != nil {
-		return models.PostDetail{}, err
-	}
-
-	return models.PostDetail{
-		Post:       post,
-		AuthorName: authorName,
-	}, nil
-}
-
-func GetPostList(Page int64, PageSize int64) (data []*models.PostDetail, err error) {
-
-	data, err = mysql.GetPostList(Page, PageSize)
-
-	return
-}
-
-func GetPostList2(ctx context.Context, page, pageSize int64, order string) ([]*models.PostDetail, error) {
-	// Redis 决定这一页有哪些帖子，以及它们的先后顺序。
-	ids, err := redis.GetPostIDs(ctx, page, pageSize, order)
+// GetPostDetail 读取一条帖子，并补齐赞成票数和社区信息。
+func GetPostDetail(ctx context.Context, id int64) (*models.PostDetail, error) {
+	posts, err := mysql.GetPostsByIDs(ctx, []int64{id})
 	if err != nil {
 		return nil, err
 	}
+	if len(posts) == 0 {
+		return nil, mysql.ErrPostNotExist
+	}
+	if err := fillPostDetails(ctx, posts); err != nil {
+		return nil, err
+	}
+	return posts[0], nil
+}
 
-	// MySQL 按这一批 ID 一次查出帖子详情和作者名。
+// GetPostList 保留旧的 MySQL 时间分页入口。
+func GetPostList(ctx context.Context, page, pageSize int64) ([]*models.PostDetail, error) {
+	posts, err := mysql.GetPostList(ctx, page, pageSize)
+	if err != nil {
+		return nil, err
+	}
+	return posts, fillPostDetails(ctx, posts)
+}
+
+// GetPostList2 用 Redis 选出一页 ID，再按榜单顺序返回 MySQL 详情。
+func GetPostList2(ctx context.Context, page, pageSize int64, order string, communityID int64) ([]*models.PostDetail, error) {
+	ids, err := redis.GetPostIDs(ctx, page, pageSize, order, communityID)
+	if err != nil {
+		return nil, err
+	}
 	posts, err := mysql.GetPostsByIDs(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-
-	// 用帖子 ID 做 key，方便后面按 Redis 的排序逐个取出详情。
 	postsByID := make(map[int64]*models.PostDetail, len(posts))
 	for _, post := range posts {
 		postsByID[post.ID] = post
 	}
 
-	// 遍历 ids 保留 Redis 的顺序。某个 ID 在 MySQL 查不到时，跳过它。
-	// 空页时返回空切片，前端收到的 data 是 []。
+	// IN 查询负责找出帖子，遍历 Redis 的 ID 恢复时间或热度排名。
 	result := make([]*models.PostDetail, 0, len(posts))
 	for _, id := range ids {
 		if post, ok := postsByID[id]; ok {
 			result = append(result, post)
 		}
 	}
+	return result, fillPostDetails(ctx, result)
+}
 
-	return result, nil
+// fillPostDetails 以批量查询补齐各条记录，避免逐帖查询。
+func fillPostDetails(ctx context.Context, posts []*models.PostDetail) error {
+	if len(posts) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(posts))
+	communityIDs := make([]int64, 0, len(posts))
+	seen := make(map[int64]struct{}, len(posts))
+	for _, post := range posts {
+		ids = append(ids, post.ID)
+		if _, ok := seen[post.CommunityID]; !ok {
+			communityIDs = append(communityIDs, post.CommunityID)
+			seen[post.CommunityID] = struct{}{}
+		}
+	}
+
+	communities, err := mysql.GetCommunitiesByIDs(ctx, communityIDs)
+	if err != nil {
+		return err
+	}
+	votes, err := redis.GetPostVoteCounts(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, post := range posts {
+		post.Community = communities[post.CommunityID]
+		post.VoteNum = votes[post.ID]
+	}
+	return nil
+}
+
+// ReindexPosts 为已有帖子补建 Redis 索引，按 MySQL 主键分批扫描。
+func ReindexPosts(ctx context.Context) (int64, error) {
+	var lastRowID, count int64
+	for {
+		batch, err := mysql.GetPostIndexBatch(ctx, lastRowID)
+		if err != nil {
+			return count, err
+		}
+		if len(batch) == 0 {
+			return count, nil
+		}
+		for _, post := range batch {
+			if err := redis.RecordPost(ctx, post.PostID, post.CommunityID, post.CreateTime); err != nil {
+				return count, err
+			}
+			lastRowID = post.RowID
+			count++
+		}
+	}
 }

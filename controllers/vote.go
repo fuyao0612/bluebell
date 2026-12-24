@@ -10,6 +10,15 @@ import (
 	"go.uber.org/zap"
 )
 
+// PostVoteController 根据当前登录用户保存赞成、反对或取消操作。
+// @Summary 投票或取消投票
+// @Tags 帖子
+// @Accept json
+// @Produce json
+// @Param vote body models.ParamVoteData true "帖子 ID 和投票方向"
+// @Security BearerAuth
+// @Success 200 {object} ResponseData
+// @Router /vote [post]
 func PostVoteController() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 先把请求体解析到 p，拿到帖子 ID 和投票方向。

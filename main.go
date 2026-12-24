@@ -17,6 +17,7 @@ import (
 	"bluebell/dao/mysql"
 	"bluebell/dao/redis"
 	"bluebell/logger"
+	"bluebell/logic"
 	"bluebell/pkg/snowflake"
 	"bluebell/routes"
 	"bluebell/settings"
@@ -25,6 +26,15 @@ import (
 	"go.uber.org/zap"
 )
 
+// @title Bluebell API
+// @version 1.0
+// @description Bluebell 社区项目的接口文档
+// @BasePath /api/v1
+//
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+// @description 请输入 Bearer 加一个空格，再填登录接口返回的 JWT
 func main() {
 	// 注册 -config 参数。String 返回字符串指针
 	configPath := flag.String(
@@ -33,11 +43,12 @@ func main() {
 		"YAML 配置文件路径", // 帮助说明，运行时加 -h 可以看到
 	)
 
+	reindex := flag.Bool("reindex-posts", false, "为旧帖补建 Redis 排序和社区索引")
 	// 解析命令行后，configPath 指向的值才会反映用户传入的路径。
 	flag.Parse()
 
 	// 解引用取得实际路径并运行服务
-	if err := run(*configPath); err != nil {
+	if err := run(*configPath, *reindex); err != nil {
 		// 输出到 stderr
 		fmt.Fprintln(os.Stderr, err)
 		// 用非零退出码告诉终端或服务管理器本次运行失败。os.Exit 会直接结束进程。
@@ -46,7 +57,7 @@ func main() {
 }
 
 // run 装配配置、日志、数据库和 HTTP 服务，并管理它们的生命周期。
-func run(configPath string) (runErr error) {
+func run(configPath string, reindex bool) (runErr error) {
 	// 创建一个上下文，当程序收到中断信号或 SIGTERM 信号时，取消这个上下文。
 	stopCtx, stop := signal.NotifyContext(
 		context.Background(),
@@ -113,6 +124,16 @@ func run(configPath string) (runErr error) {
 			runErr = errors.Join(runErr, fmt.Errorf("关闭 Redis: %w", err))
 		}
 	}()
+
+	// 维护命令只需要 MySQL 和 Redis，完成后按同一退出路径释放连接池。
+	if reindex {
+		count, err := logic.ReindexPosts(stopCtx)
+		log.Info("重建帖子索引", zap.Int64("processed", count))
+		if err != nil {
+			return fmt.Errorf("重建帖子索引: %w", err)
+		}
+		return nil
+	}
 
 	// 注册请求需要生成用户 ID，启动阶段先配置共享生成器。
 	if err := snowflake.Init(cfg.App.StartTime, cfg.App.MachineID); err != nil {

@@ -1,108 +1,69 @@
 package mysql
 
 import (
-	"bluebell/models"
 	"context"
-	"database/sql"
-	"errors"
 	"fmt"
+	"time"
+
+	"bluebell/models"
 	"github.com/jmoiron/sqlx"
-	"go.uber.org/zap"
 )
 
 // CreatePost 将业务层准备好的帖子写入 MySQL。
-func CreatePost(p *models.Post) error {
+func CreatePost(ctx context.Context, p *models.Post) error {
 	const query = `INSERT INTO post
-        (post_id, title, content, author_id, community_id, create_time)
-        VALUES (?, ?, ?, ?, ?, ?)`
-
-	_, err := db.Exec(
-		query,
-		p.ID,
-		p.Title,
-		p.Content,
-		p.AuthorID,
-		p.CommunityID,
-		p.CreateTime,
-	)
-
+		(post_id, title, content, author_id, community_id, create_time)
+		VALUES (?, ?, ?, ?, ?, ?)`
+	_, err := db.ExecContext(ctx, query, p.ID, p.Title, p.Content, p.AuthorID, p.CommunityID, p.CreateTime)
 	return err
 }
 
-// GetPostDetail 根据帖子id获取帖子详情
-func GetPostDetail(id int64) (models.Post, error) {
-	sqlStr := `SELECT post_id, author_id, community_id, status, title, content, create_time
-        FROM post
-        WHERE post_id = ?`
-	var data models.Post
-	if err := db.Get(&data, sqlStr, id); errors.Is(err, sql.ErrNoRows) {
-		zap.L().Warn("there is no post in db")
-		return models.Post{}, err
-	}
-	return data, nil
-}
+// 详情和列表使用同一组字段，通过一次 JOIN 读出作者名。
+const postDetailQuery = `
+	SELECT p.post_id, p.author_id, p.community_id, p.status, p.title, p.content,
+	       p.create_time, COALESCE(u.username, '') AS author_name
+	FROM post AS p
+	LEFT JOIN user AS u ON p.author_id = u.user_id`
 
-// GetPostAuth 根据帖子里的作者id获取帖子作者名称
-func GetPostAuth(id int64) (AuthName string, err error) {
-	sqlStr := `SELECT username FROM user WHERE user_id=?`
-	if err := db.Get(&AuthName, sqlStr, id); err != nil {
-		return "", err
-	}
-	return
-}
-
-// GetPostList 查询帖子列表函数
-func GetPostList(Page int64, PageSize int64) (posts []*models.PostDetail, err error) {
-	sqlStr := `SELECT p.post_id,
-       p.author_id,
-       p.community_id,
-       p.status,
-       p.title,
-       p.content,
-       p.create_time,
-       COALESCE(u.username, '') AS author_name
-		FROM post AS p
-		LEFT JOIN user AS u ON p.author_id = u.user_id
-		ORDER BY p.create_time DESC, p.post_id DESC
-		LIMIT ? OFFSET ?;`
-	offset := (Page - 1) * PageSize
-	if err := db.Select(&posts, sqlStr, PageSize, offset); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			zap.L().Warn("there is no post in db")
-			err = nil
-		}
-	}
-	return
-}
-
-// GetPostsByIDs 根据ids查询帖子详情
-func GetPostsByIDs(ctx context.Context, ids []int64) ([]*models.PostDetail, error) {
+// GetPostList 按发布时间降序读取指定页，同秒发布的帖子按 ID 降序。
+func GetPostList(ctx context.Context, page, pageSize int64) ([]*models.PostDetail, error) {
 	posts := make([]*models.PostDetail, 0)
+	const query = postDetailQuery + ` ORDER BY p.create_time DESC, p.post_id DESC LIMIT ? OFFSET ?`
+	err := db.SelectContext(ctx, &posts, query, pageSize, (page-1)*pageSize)
+	return posts, err
+}
+
+// GetPostsByIDs 按一批帖子 ID 查询帖子和作者，排序交给业务层。
+func GetPostsByIDs(ctx context.Context, ids []int64) ([]*models.PostDetail, error) {
+	posts := make([]*models.PostDetail, 0, len(ids))
 	if len(ids) == 0 {
 		return posts, nil
 	}
-	query := `SELECT p.post_id,
-       p.author_id,
-       p.community_id,
-       p.status,
-       p.title,
-       p.content,
-       p.create_time,
-       COALESCE(u.username, '') AS author_name
-		FROM post AS p
-		LEFT JOIN user AS u ON p.author_id = u.user_id
-		WHERE p.post_id IN(?);`
-	// 把 IN (?) 展开成与 ids 等长的占位符，并生成对应的参数列表。
-	queryWithArgs, args, err := sqlx.In(query, ids)
+
+	// sqlx.In 按 ID 数量展开占位符，参数值单独绑定。
+	query, args, err := sqlx.In(postDetailQuery+` WHERE p.post_id IN (?)`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("构造帖子批量查询: %w", err)
 	}
-
-	// &posts 是结果接收位置。SelectContext 会把查询到的每一行追加进切片。
-	// args... 把参数切片展开，让每个 ID 对应一个 SQL 占位符。
-	if err := db.SelectContext(ctx, &posts, queryWithArgs, args...); err != nil {
+	if err := db.SelectContext(ctx, &posts, query, args...); err != nil {
 		return nil, fmt.Errorf("按 ID 批量查询帖子: %w", err)
 	}
-
 	return posts, nil
+}
+
+// PostIndexRow 保存重建 Redis 索引需要的字段。
+type PostIndexRow struct {
+	RowID       int64     `db:"id"`
+	PostID      int64     `db:"post_id"`
+	CommunityID int64     `db:"community_id"`
+	CreateTime  time.Time `db:"create_time"`
+}
+
+// GetPostIndexBatch 从上一批的最后一个主键之后继续读取。
+func GetPostIndexBatch(ctx context.Context, lastRowID int64) ([]PostIndexRow, error) {
+	const query = `SELECT id, post_id, community_id, create_time FROM post
+		WHERE id > ? ORDER BY id LIMIT 200`
+	var batch []PostIndexRow
+	err := db.SelectContext(ctx, &batch, query, lastRowID)
+	return batch, err
 }
