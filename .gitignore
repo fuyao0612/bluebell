@@ -4,3 +4,7 @@
 /web_app.log
 /web_app-*.log
 /dist/
+
+# IDE 本地状态和容器运行凭据。
+/.idea/
+/deploy/compose.env

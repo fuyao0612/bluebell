@@ -1,6 +1,6 @@
 -- 在 bluebell 数据库中创建用户表。
 use bluebell;
-create table `user`(
+CREATE TABLE IF NOT EXISTS `user`(
     -- id 是 MySQL 自增主键，user_id 是应用生成的业务 ID。
     `id` bigint(20) not null auto_increment,
     `user_id` bigint(20) not null,
@@ -19,9 +19,8 @@ create table `user`(
 )engine=InnoDB default charset=utf8mb4 collate=utf8mb4_general_ci;
 
 
--- 重建社区表，接口通过 community_id 查询社区详情。
-DROP TABLE IF EXISTS `community`;
-CREATE TABLE `community` (
+-- 创建社区表，保留已有数据。
+CREATE TABLE IF NOT EXISTS `community` (
                              `id` int(11) NOT NULL AUTO_INCREMENT,
                              `community_id` int(10) unsigned NOT NULL,
                              `community_name` varchar(128) COLLATE utf8mb4_general_ci NOT NULL,
@@ -35,14 +34,13 @@ CREATE TABLE `community` (
 
 
 -- 初始化本地开发使用的社区数据。
-INSERT INTO `community` VALUES ('1', '1', 'Go', 'Golang', '2016-11-01 08:10:10', '2016-11-01 08:10:10');
-INSERT INTO `community` VALUES ('2', '2', 'leetcode', '刷题刷题刷题', '2020-01-01 08:00:00', '2020-01-01 08:00:00');
-INSERT INTO `community` VALUES ('3', '3', 'CS:GO', 'Rush B。。。', '2018-08-07 08:30:00', '2018-08-07 08:30:00');
-INSERT INTO `community` VALUES ('4', '4', 'LOL', '欢迎来到英雄联盟!', '2016-01-01 08:00:00', '2016-01-01 08:00:00');
+INSERT IGNORE INTO `community` VALUES ('1', '1', 'Go', 'Golang', '2016-11-01 08:10:10', '2016-11-01 08:10:10');
+INSERT IGNORE INTO `community` VALUES ('2', '2', 'leetcode', '刷题刷题刷题', '2020-01-01 08:00:00', '2020-01-01 08:00:00');
+INSERT IGNORE INTO `community` VALUES ('3', '3', 'CS:GO', 'Rush B。。。', '2018-08-07 08:30:00', '2018-08-07 08:30:00');
+INSERT IGNORE INTO `community` VALUES ('4', '4', 'LOL', '欢迎来到英雄联盟!', '2016-01-01 08:00:00', '2016-01-01 08:00:00');
 
--- 重建帖子表，按作者和所属社区建立查询索引。
-DROP TABLE IF EXISTS `post`;
-CREATE TABLE `post` (
+-- 创建帖子表，按作者和所属社区建立查询索引。
+CREATE TABLE IF NOT EXISTS `post` (
                         `id` bigint(20) NOT NULL AUTO_INCREMENT,
                         `post_id` bigint(20) NOT NULL COMMENT '帖子id',
                         `title` varchar(128) COLLATE utf8mb4_general_ci NOT NULL COMMENT '标题',

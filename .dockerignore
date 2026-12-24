@@ -1,0 +1,10 @@
+.git
+.idea
+.env
+.env.*
+deploy/compose.env
+dist
+*.exe
+*.log
+node_modules
+output

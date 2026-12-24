@@ -1,0 +1,27 @@
+# 容器使用内部服务名连接 MySQL 和 Redis。
+app:
+  name: bluebell
+  mode: prod
+  port: 8081
+  start_time: "2026-12-01"
+  machine_id: 2
+auth:
+  jwt_expire: 24
+log:
+  level: info
+  filename: logs/bluebell.log
+  max_size: 50
+  max_age: 14
+  max_backups: 5
+mysql:
+  host: mysql
+  port: 3306
+  user: bluebell
+  dbname: bluebell
+  max_open_conns: 40
+  max_idle_conns: 10
+redis:
+  host: redis
+  port: 6379
+  db: 0
+  pool_size: 20
