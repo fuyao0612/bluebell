@@ -1,147 +1,56 @@
-# Bluebell
+# Bluebell 社区
 
-Bluebell 是一个用 Go 和 Gin 编写的 Web 后端学习项目。目前包含健康检查、用户注册和登录，适合用来理解 HTTP 请求如何经过路由、控制器和业务层，最终读写 MySQL。
+Bluebell 是一个用 Go、Gin、MySQL 和 Redis 实现的社区网站。游客可以浏览社区、查看帖子并切换时间或热度排序，注册登录后可以发帖、赞成、反对或取消投票。首页使用原生 HTML、CSS 和 JavaScript，随 Go 二进制一起发布。
 
-- **HTTP 服务**使用 Gin 注册路由、绑定 JSON 参数并校验字段。业务接口统一返回 `code`、`msg` 和 `data`。
-- **用户管理**使用 sqlx 读写 MySQL。注册时由 Sonyflake 生成业务用户 ID，登录时按用户名查询并校验密码。
-- **应用配置和日志**使用 Viper 读取 YAML，Zap 记录应用和请求日志，Lumberjack 负责日志轮转。服务启动时会探测 MySQL 和 Redis，收到退出信号后会等待正在处理的 HTTP 请求结束。
+## Docker Compose 部署
 
-## 本地运行
-
-### 1. 准备环境
-
-安装满足 [go.mod](go.mod) 要求的 Go 工具链（当前为 Go 1.26.10），并启动可连接的 MySQL 和 Redis。当前注册和登录只读写 MySQL，Redis 客户端在启动时仍需通过连接探测。
-
-在项目根目录打开 PowerShell。
+在项目根目录执行，先将环境模板复制为本地文件，再填入两个数据库密码和至少 32 字节的随机 JWT 密钥。
 
 ```powershell
-go version
-go mod download
+Copy-Item deploy/compose.env.example deploy/compose.env
+notepad deploy/compose.env
+docker compose --env-file deploy/compose.env up --build --wait -d
+docker compose --env-file deploy/compose.env ps
 ```
 
-### 2. 创建数据库和用户表
+默认访问 [社区首页](http://127.0.0.1:8081/) 和 [Swagger](http://127.0.0.1:8081/swagger/index.html)。端口冲突时修改 `BLUEBELL_PORT`。Compose 将 MySQL、Redis 和应用放到内部网络，Nginx 在宿主机的回环地址接收请求。首次使用新的 MySQL 数据卷时会创建表并初始化社区。Redis 使用 AOF，MySQL 和 Redis 都用命名卷保存数据。
 
-在 MySQL 客户端或 GoLand 的数据库控制台中创建数据库。
+日常停止可运行 `docker compose --env-file deploy/compose.env down`，它会保留数据卷。要查看日志可使用 `docker compose --env-file deploy/compose.env logs app`，应用文件日志位于容器的 `/app/logs`。
 
-```sql
-CREATE DATABASE IF NOT EXISTS bluebell CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
-USE bluebell;
-```
+## 本地开发
 
-首次运行时，从 [models/create_table.sql](models/create_table.sql) 复制并执行 `CREATE TABLE` 语句。文件开头的 `use bluebell` 缺少分号，这一步已经在上面单独执行。应用使用的 MySQL 账号需要有权限查询和插入 `bluebell.user` 表。
+1. 安装 Go，并准备可连接的 MySQL 和 Redis。
+2. 创建 `bluebell` 数据库，导入 `models/create_table.sql`。
+3. 根据 `config.yaml` 设置地址。可以复制 `.env.example` 为 `.env` 并填写凭据。若开发环境省略 JWT 密钥，进程会生成一次性的密钥，重启后需要重新登录。
+4. 执行 `go run .`，打开首页。也可用 `go run . -config 其他配置.yaml` 指定配置。
 
-### 3. 设置连接配置
+已有帖子如果缺少 Redis 社区索引，可在维护时执行 `go run . -reindex-posts`。该命令按 MySQL 主键分批补建索引，已存在的热度保留。容器部署也可以执行 `docker compose --env-file deploy/compose.env exec app bluebell -reindex-posts`。
 
-核对 [config.yaml](config.yaml)，将连接地址、端口和账号改成你本机的实际值。
+## 接口与数据流
 
-| 配置项 | 默认值及用途 |
-| --- | --- |
-| `app.port`、`app.mode` | 端口为 `8081`，运行模式为 `dev`。也支持 `test` 和 `prod`。 |
-| `app.start_time`、`app.machine_id` | 用于生成用户 ID。起始日期采用 `YYYY-MM-DD`，多个实例应使用不同的机器编号。 |
-| `mysql` | MySQL 地址为 `127.0.0.1:3306`，账号为 `root`，数据库为 `bluebell`。 |
-| `redis` | Redis 地址为 `127.0.0.1:6379`，使用逻辑库 `0`。 |
-| `log` | 日志级别为 `debug`，文件为 `web_app.log`。 |
+| 方法 | 路径 | 登录要求与说明 |
+| --- | --- | --- |
+| POST | `/api/v1/signup` | 注册账号 |
+| POST | `/api/v1/login` | 返回 JWT |
+| GET | `/api/v1/community`、`/api/v1/community/:id` | 浏览社区 |
+| GET | `/api/v1/posts` | MySQL 发布时间分页 |
+| GET | `/api/v1/posts2` | Redis 全站或社区内排序，支持 `page`、`page_size`、`community_id`、`order=time|score` |
+| GET | `/api/v1/post/:id` | 查询帖子详情 |
+| POST | `/api/v1/post` | 登录后发布，返回字符串类型的帖子 ID |
+| POST | `/api/v1/vote` | 登录后投票，JSON 中的 `post_id` 和 `direction` 使用字符串 |
 
-如果还没有 `.env`，从模板复制一份。
+业务接口采用 `code/msg/data` 格式，`1000` 表示成功，限流响应使用 HTTP 429。登录接口返回的 JWT 放在 `Authorization: Bearer <JWT>` 请求头。帖子 ID 和作者 ID 在 JSON 中为字符串，供网页安全处理大整数。
+
+发帖先存 MySQL，再登记 Redis。Redis 用两个全站 ZSET 维护时间和热度，用每社区的 Set 记录成员。社区列表用 `ZINTERSTORE` 保留榜单分数后分页，通过 MySQL 补齐详情，并用 Pipeline 批量统计赞成票。投票期限为七天，冲突时重读旧票再提交。Redis 的热度和投票原始记录需要数据卷或备份，补建索引命令只恢复索引，无法恢复丢失的投票。
+
+## 测试与诊断
 
 ```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-```
-
-在 `.env` 中填写 `APP_MYSQL_PASSWORD` 和 `APP_REDIS_PASSWORD`。Redis 无密码时可以留空。密码读取顺序为 **进程环境变量 → 与 YAML 同目录的 `.env` → YAML**，显式设置的空字符串也会覆盖低优先级值。实际密码应保存在本地 `.env` 或进程环境中。
-
-### 4. 启动并检查
-
-```powershell
-go run .
-```
-
-默认从当前工作目录读取 `config.yaml`。需要指定其他配置文件时，可运行 `go run . -config .\config.yaml`。修改配置后重启生效。
-
-另开一个终端检查服务。
-
-```powershell
-curl.exe -i http://127.0.0.1:8081/ping
-```
-
-预期返回 `200 OK`，响应体为纯文本 `ok`。在运行窗口按 `Ctrl+C` 后，服务最多等待正在处理的请求五秒，再关闭连接和日志文件。
-
-## 接口示例
-
-下表的方法与当前 [路由注册](routes/routes.go) 一致。注册和登录会从请求体读取 JSON。在 Postman 中选择 **GET**，打开 **Body → raw → JSON**，再粘贴对应示例。
-
-| 方法 | 路径 | 请求体 | 用途 |
-| --- | --- | --- | --- |
-| GET | `/ping` | 无 | 检查 HTTP 服务能否响应 |
-| GET | `/signup` | `username`、`password`、`re_password` | 注册用户 |
-| GET | `/login` | `username`、`password` | 校验登录凭据 |
-
-### 注册
-
-向 `http://127.0.0.1:8081/signup` 发送请求。三个字段都必填，且 `re_password` 必须与 `password` 一致。
-
-```json
-{
-  "username": "bluebell_demo",
-  "password": "demo-pass-123",
-  "re_password": "demo-pass-123"
-}
-```
-
-### 登录
-
-向 `http://127.0.0.1:8081/login` 发送请求，使用刚注册的用户名和密码。
-
-```json
-{
-  "username": "bluebell_demo",
-  "password": "demo-pass-123"
-}
-```
-
-注册和登录成功时，当前实现都返回以下 JSON。登录接口目前只校验凭据。
-
-```json
-{
-  "code": 1000,
-  "msg": "success",
-  "data": 1000
-}
-```
-
-业务响应使用 HTTP `200 OK`，需要结合 JSON 中的 `code` 和 `msg` 判断结果。比如顺序提交两次相同的注册请求，第二次会返回 `1002` 和「用户名已存在」。登录凭据校验失败会返回 `1004` 和「用户名或密码错误」。
-
-当前密码存储实现会把原始密码字节和 MD5 摘要一起编码成十六进制字符串，原始密码可从中还原。此版本仅用于本地学习，请使用示例密码。
-
-## 源码导读
-
-用户请求从 `routes` 进入 `controllers`，再由 `logic` 调用 `dao/mysql`。如果要加一个业务接口，可以从 [routes.Setup](routes/routes.go) 开始，找到对应路由绑定的处理器。
-
-| 路径 | 职责 |
-| --- | --- |
-| [main.go](main.go) | 加载配置，初始化依赖，启动 HTTP 服务并管理关机 |
-| [routes/](routes/) | 注册路由，挂载请求日志和 panic 恢复中间件 |
-| [controllers/](controllers/) | 绑定和校验请求参数，调用业务层，构造统一响应 |
-| [logic/](logic/) | 编排注册和登录流程 |
-| [dao/mysql/](dao/mysql/) | 初始化 sqlx 连接池，查询和写入用户表 |
-| [dao/redis/](dao/redis/) | 初始化 Redis 客户端并探测连接 |
-| [models/](models/) | 定义请求参数、用户模型和建表 SQL |
-| [settings/](settings/)、[logger/](logger/) | 加载配置，初始化日志和文件轮转 |
-| [pkg/snowflake/](pkg/snowflake/) | 封装 Sonyflake 用户 ID 生成器 |
-
-## 日志与排查
-
-开发模式下，Zap 日志从 `debug` 级别起同时可在终端查看，文件输出由 `log.level` 控制。默认文件 `web_app.log` 使用控制台编码格式，相对路径以进程工作目录为准。
-
-```powershell
-Get-Content web_app.log -Tail 30
 go test ./...
+go vet ./...
+node scripts/smoke.mjs http://127.0.0.1:8081
 ```
 
-| 现象 | 检查位置 |
-| --- | --- |
-| 启动时报 `Unknown database` 或 `Access denied` | 核对 `mysql.dbname`、账号权限和密码覆盖顺序。 |
-| 启动时报 Redis 连接错误 | 检查 Redis 是否已启动，以及 `redis.host`、`redis.port` 和密码是否匹配。 |
-| Postman 返回 `404` | 核对请求方法、端口和路径，例如 `GET /signup`。 |
-| 注册返回 `1001` | 检查 JSON 的字段名、空值，以及两次密码是否一致。 |
-| 注册返回 `1005` | 在终端或 `web_app.log` 搜索「注册失败」，查看记录的底层错误。 |
+冒烟脚本会创建账号和帖子，应在单独的开发数据库运行。修改接口 Swagger 注释后，执行 `go run github.com/swaggo/swag/cmd/swag@v1.16.6 init -g main.go -o docs` 更新生成文档。
+
+`limits` 控制每条写入路由各自的令牌桶。默认每秒补充 5 个令牌，最多容纳 12 个。开发时可将 `app.pprof_port` 设置为独立端口，例如 `6060`，从本机访问 `http://127.0.0.1:6060/debug/pprof/`。生产容器配置默认关闭诊断端口。

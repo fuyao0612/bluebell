@@ -5,6 +5,7 @@ import (
 	controller "bluebell/controllers"
 	"bluebell/middlewares"
 	"bluebell/settings"
+	"bluebell/web"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 	"net/http"
@@ -38,6 +39,8 @@ func Setup(log *zap.Logger, limits settings.LimitsConfig) *gin.Engine {
 		// 第二个中间件捕获处理器的 panic 并记录错误。true 表示在恢复日志中附上堆栈。
 		ginzap.RecoveryWithZap(log, true),
 	)
+	// 首页和静态资源随程序打包，和 Swagger 共用根路由。
+	web.Register(router)
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	v1 := router.Group("/api/v1")
 

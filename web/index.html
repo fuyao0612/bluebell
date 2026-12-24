@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f9fd">
+  <title>Bluebell 社区</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="Bluebell 社区首页"><span class="flower" aria-hidden="true">✿</span> Bluebell</a>
+      <nav aria-label="账户">
+        <a class="api-link" href="/swagger/index.html">接口文档 ↗</a>
+        <button class="button ghost" type="button" id="account">登录 / 注册</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <h2>社区</h2>
+      <nav class="communities" id="communities" aria-label="选择社区"></nav>
+      <p class="sidebar-note" id="community-note"></p>
+    </aside>
+
+    <section class="main-column" aria-labelledby="board-title">
+      <div class="hero">
+        <div class="hero-content">
+          <h1 id="board-title">社区广场</h1>
+          <p id="board-copy">在这里分享问题、经验和日常发现。</p>
+          <button class="button hero-action" id="compose" type="button"><span aria-hidden="true">＋</span> 发布帖子</button>
+        </div>
+        <span class="hero-symbol" aria-hidden="true">✿</span>
+      </div>
+
+      <div class="feed-toolbar">
+        <h2>帖子</h2>
+        <div class="segmented" role="group" aria-label="列表排序">
+          <button type="button" data-order="time" aria-pressed="true">最新</button>
+          <button type="button" data-order="score" aria-pressed="false">热度</button>
+        </div>
+      </div>
+      <p class="visually-hidden" role="status" id="feed-status"></p>
+      <div id="feed"></div>
+      <nav class="pagination" id="pagination" aria-label="分页" hidden>
+        <button class="button ghost" type="button" id="previous">上一页</button>
+        <span id="page-number"></span>
+        <button class="button ghost" type="button" id="next">下一页</button>
+      </nav>
+    </section>
+  </main>
+
+  <dialog id="auth-dialog" aria-labelledby="auth-heading">
+    <div class="dialog-header">
+      <h2 id="auth-heading">登录 Bluebell</h2>
+      <button class="dismiss" type="button" data-close aria-label="关闭">×</button>
+    </div>
+    <form id="auth-form">
+      <label>用户名<input name="username" required maxlength="64" autocomplete="username"></label>
+      <label>密码<input name="password" required type="password" autocomplete="current-password"></label>
+      <label id="confirm-row" hidden>确认密码<input name="re_password" type="password" autocomplete="new-password"></label>
+      <p class="feedback" id="auth-feedback" role="status"></p>
+      <button class="button primary full" id="auth-submit" type="submit">登录</button>
+      <button class="link-button" id="auth-switch" type="button">没有账号？去注册</button>
+    </form>
+  </dialog>
+
+  <dialog id="compose-dialog" aria-labelledby="compose-heading">
+    <div class="dialog-header">
+      <h2 id="compose-heading">发布帖子</h2>
+      <button class="dismiss" type="button" data-close aria-label="关闭">×</button>
+    </div>
+    <form id="compose-form">
+      <label>社区<select name="community_id" required></select></label>
+      <label>标题<input name="title" required maxlength="128"></label>
+      <label>正文<textarea name="content" required maxlength="8192" rows="6"></textarea></label>
+      <p class="feedback" id="compose-feedback" role="status"></p>
+      <button class="button primary" type="submit">发布</button>
+    </form>
+  </dialog>
+
+  <dialog id="detail-dialog" class="detail-dialog" aria-labelledby="detail-heading">
+    <div class="dialog-header">
+      <h2 id="detail-heading">帖子详情</h2>
+      <button class="dismiss" type="button" data-close aria-label="关闭">×</button>
+    </div>
+    <article id="detail"></article>
+    <div id="vote-controls" class="voting" hidden>
+      <button class="button ghost" type="button" data-vote="1">赞成</button>
+      <button class="button ghost" type="button" data-vote="-1">反对</button>
+      <button class="button ghost" type="button" data-vote="0">取消投票</button>
+    </div>
+    <p class="feedback" id="detail-feedback" role="status"></p>
+  </dialog>
+
+  <template id="post-template">
+    <article class="post-card">
+      <div class="post-meta"><span class="post-community"></span><span class="post-byline"></span></div>
+      <h3><button class="post-title" type="button"></button></h3>
+      <p class="post-excerpt"></p>
+      <div class="post-votes"></div>
+    </article>
+  </template>
+</body>
+</html>
