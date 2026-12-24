@@ -3,10 +3,15 @@ app:
   name: bluebell
   mode: prod
   port: 8081
+  pprof_port: 0
   start_time: "2026-12-01"
   machine_id: 2
 auth:
   jwt_expire: 24
+limits:
+  enabled: true
+  rate: 5
+  burst: 12
 log:
   level: info
   filename: logs/bluebell.log

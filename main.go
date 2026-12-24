@@ -145,12 +145,31 @@ func run(configPath string, reindex bool) (runErr error) {
 		return fmt.Errorf("初始化 JWT: %w", err)
 	}
 
+	// 监听独立的本机端口，避免从公开业务路由访问调试信息。
+	if cfg.App.PprofPort != 0 {
+		profileAddr := fmt.Sprintf("127.0.0.1:%d", cfg.App.PprofPort)
+		profileListener, err := net.Listen("tcp", profileAddr)
+		if err != nil {
+			return fmt.Errorf("监听 pprof: %w", err)
+		}
+		profiler := &http.Server{
+			Handler: routes.ProfilingHandler(), ReadHeaderTimeout: 5 * time.Second,
+		}
+		defer profiler.Close()
+		go func() {
+			if err := profiler.Serve(profileListener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Error("运行 pprof 失败", zap.Error(err))
+			}
+		}()
+		log.Info("pprof 已启用", zap.String("addr", profileAddr))
+	}
+
 	// 创建标准库 HTTP Server。结构体只保存设置，实际绑定端口在下面执行。
 	srv := &http.Server{
 		// ":端口"
 		Addr: fmt.Sprintf(":%d", cfg.App.Port),
 		// Gin 引擎实现 http.Handler，路由和应用入口共用日志器。
-		Handler: routes.Setup(log),
+		Handler: routes.Setup(log, cfg.Limits),
 		// 限制读取完整请求头的时间，避免客户端长期占着连接只发送少量头部数据。
 		ReadHeaderTimeout: 5 * time.Second,
 		// 限制 keep-alive 连接在两次请求之间可以空闲多久。

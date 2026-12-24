@@ -30,7 +30,15 @@ type Config struct {
 	Redis RedisConfig `mapstructure:"redis"`
 
 	// 接收 YAML 顶层 auth，交给 JWT 模块初始化。
-	Auth AuthConfig `mapstructure:"auth"`
+	Auth   AuthConfig   `mapstructure:"auth"`
+	Limits LimitsConfig `mapstructure:"limits"` // 登录、注册、发帖和投票的路由限流。
+}
+
+// LimitsConfig 定义每条写入路由的令牌补充速率和最大突发数。
+type LimitsConfig struct {
+	Enabled bool `mapstructure:"enabled"`
+	Rate    int  `mapstructure:"rate"`
+	Burst   int  `mapstructure:"burst"`
 }
 
 // AuthConfig 保存认证模块的配置。
@@ -46,7 +54,8 @@ type AppConfig struct {
 	// Mode 使用 dev、test 或 prod，由入口映射成 Gin 的三个模式。
 	Mode string `mapstructure:"mode"`
 	// Port 是本服务的 TCP 端口，启动校验要求在 1 到 65535 之间。
-	Port int `mapstructure:"port"`
+	Port      int `mapstructure:"port"`
+	PprofPort int `mapstructure:"pprof_port"` // 0 关闭，启用时仅监听本机。
 	// 多个应用实例应配置不同的机器编号，供 Sonyflake 生成 ID。
 	MachineID uint16 `mapstructure:"machine_id"`
 	// Sonyflake 以这个日期为时间基准，格式为 YYYY-MM-DD。
@@ -72,7 +81,8 @@ type MySQLConfig struct {
 	// Host 保存主机名或 IP，端口在连接模块中单独拼接。
 	Host string `mapstructure:"host"`
 	// Port 是 MySQL 服务端口，使用容器时填写应用进程实际访问的宿主机端口。
-	Port int `mapstructure:"port"`
+	Port      int `mapstructure:"port"`
+	PprofPort int `mapstructure:"pprof_port"` // 0 关闭，启用时仅监听本机。
 	// User 是 MySQL 登录账户，需要能访问 DBName 指定的库。
 	User string `mapstructure:"user"`
 	// Password 可由 APP_MYSQL_PASSWORD 覆盖，实际密码应避免提交到仓库。
@@ -90,7 +100,8 @@ type RedisConfig struct {
 	// Host 指向可访问的 Redis 实例。
 	Host string `mapstructure:"host"`
 	// Port 是 Redis 监听端口。容器映射场景填应用侧能够访问的端口。
-	Port int `mapstructure:"port"`
+	Port      int `mapstructure:"port"`
+	PprofPort int `mapstructure:"pprof_port"` // 0 关闭，启用时仅监听本机。
 	// Password 可由 APP_REDIS_PASSWORD 覆盖，无密码实例可以留空。
 	Password string `mapstructure:"password"`
 	// DB 是 Redis 的逻辑库编号，从 0 开始。
@@ -213,6 +224,12 @@ func (cfg Config) validate() error {
 	// Redis 逻辑库和池大小都要求非负。池大小为 0 留给客户端选择默认值。
 	if cfg.Redis.DB < 0 || cfg.Redis.PoolSize < 0 {
 		return fmt.Errorf("redis.db 和 redis.pool_size 必须大于等于 0")
+	}
+	if cfg.App.PprofPort < 0 || cfg.App.PprofPort > 65535 || cfg.App.PprofPort == cfg.App.Port {
+		return fmt.Errorf("app.pprof_port 必须为 0 或不同于 HTTP 服务的有效端口")
+	}
+	if cfg.Limits.Enabled && (cfg.Limits.Rate < 1 || cfg.Limits.Burst < 1) {
+		return fmt.Errorf("启用限流时 limits.rate 和 limits.burst 必须大于 0")
 	}
 	// 通过本函数的全部检查，返回 nil 让 Load 交付配置。
 	return nil

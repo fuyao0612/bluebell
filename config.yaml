@@ -3,12 +3,19 @@ app:
   name: "web_app" #应用名
   mode: "dev" #运行模式,dev开发/test测试/prod生产
   port: 8081
+  pprof_port: 0 # 设为其他端口可在本机查看 pprof。
   # ID 生成器的时间基准和当前实例的机器编号。
   start_time: "2026-12-01"
   machine_id: 1
 
 auth:
   jwt_expire: 24 # JWT 有效期，单位为小时。
+
+# 每条写入路由各自使用一组令牌。
+limits:
+  enabled: true
+  rate: 5
+  burst: 12
 
 # 日志输出和文件轮转配置。
 log:

@@ -4,6 +4,7 @@ package routes
 import (
 	controller "bluebell/controllers"
 	"bluebell/middlewares"
+	"bluebell/settings"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 	"net/http"
@@ -16,7 +17,7 @@ import (
 )
 
 // Setup 使用调用方提供的日志器注册 HTTP 路由和中间件。
-func Setup(log *zap.Logger) *gin.Engine {
+func Setup(log *zap.Logger, limits settings.LimitsConfig) *gin.Engine {
 	// 在处理请求前注册中文翻译，初始化失败时由处理函数返回通用提示。
 	if err := controller.InitValidator(); err != nil {
 		log.Error("初始化参数校验翻译器失败", zap.Error(err))
@@ -40,11 +41,18 @@ func Setup(log *zap.Logger) *gin.Engine {
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	v1 := router.Group("/api/v1")
 
+	// 给每条可写路由创建独立令牌桶，读请求不消耗令牌。
+	limit := func(handler gin.HandlerFunc) []gin.HandlerFunc {
+		if !limits.Enabled {
+			return []gin.HandlerFunc{handler}
+		}
+		return []gin.HandlerFunc{middlewares.RateLimit(limits.Rate, limits.Burst), handler}
+	}
 	// 注册和登录先加入路由组，允许尚未取得 JWT 的客户端访问。
 	//注册
-	v1.POST("/signup", controller.SignUpHandler(log))
+	v1.POST("/signup", limit(controller.SignUpHandler(log))...)
 	//登录
-	v1.POST("/login", controller.LoginHandler())
+	v1.POST("/login", limit(controller.LoginHandler())...)
 
 	// 社区和帖子允许游客浏览，写入操作需要 JWT。
 	v1.GET("/community", controller.CommunityHandler)
@@ -58,9 +66,9 @@ func Setup(log *zap.Logger) *gin.Engine {
 
 	{
 		//创建帖子
-		v1.POST("/post", controller.CreatePostHandler())
+		v1.POST("/post", limit(controller.CreatePostHandler())...)
 		//投票
-		v1.POST("/vote", controller.PostVoteController())
+		v1.POST("/vote", limit(controller.PostVoteController())...)
 	}
 
 	// 健康检查验证 HTTP 服务可以响应，测试也通过该路由检查在途请求。

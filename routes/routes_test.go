@@ -7,12 +7,13 @@ import (
 	"testing"
 
 	"bluebell/controllers"
+	"bluebell/settings"
 	"go.uber.org/zap"
 )
 
 // TestRequestValidation 验证可在访问数据库之前结束的请求。
 func TestRequestValidation(t *testing.T) {
-	router := Setup(zap.NewNop())
+	router := Setup(zap.NewNop(), settings.LimitsConfig{})
 	tests := []struct {
 		method, path string
 		want         controllers.ResCode
@@ -38,5 +39,33 @@ func TestRequestValidation(t *testing.T) {
 				t.Fatalf("HTTP %d, JSON code %d, want HTTP 200 and JSON code %d", w.Code, body.Code, tt.want)
 			}
 		})
+	}
+}
+
+// TestRouteLimits 验证超出突发容量时返回 429，另一条路由有独立预算。
+func TestRouteLimits(t *testing.T) {
+	router := Setup(zap.NewNop(), settings.LimitsConfig{Enabled: true, Rate: 1, Burst: 1})
+	for _, tt := range []struct {
+		path string
+		want int
+	}{
+		{"/api/v1/login", http.StatusOK},
+		{"/api/v1/login", http.StatusTooManyRequests},
+		{"/api/v1/signup", http.StatusOK},
+	} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, tt.path, nil))
+		if w.Code != tt.want {
+			t.Fatalf("%s: HTTP %d, want %d", tt.path, w.Code, tt.want)
+		}
+	}
+}
+
+// TestProfilingHandler 验证诊断处理器能够提供 pprof 索引。
+func TestProfilingHandler(t *testing.T) {
+	w := httptest.NewRecorder()
+	ProfilingHandler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/debug/pprof/", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("pprof HTTP %d", w.Code)
 	}
 }
