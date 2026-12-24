@@ -35,7 +35,8 @@ type Config struct {
 
 // AuthConfig 保存认证模块的配置。
 type AuthConfig struct {
-	JWTExpire int `mapstructure:"jwt_expire"` // JWT 有效期，单位为小时
+	JWTSecret string `mapstructure:"jwt_secret"` // JWT 签名密钥，供环境变量覆盖。
+	JWTExpire int    `mapstructure:"jwt_expire"` // JWT 有效期，单位为小时
 }
 
 // AppConfig 定义应用名称、Gin 运行模式和 HTTP 监听端口。
@@ -125,7 +126,8 @@ func Load(path string) (Config, error) {
 		// 把 MySQL 凭据的环境变量对应到 mysql 块的 password 字段。
 		"mysql.password": "APP_MYSQL_PASSWORD",
 		// 把 Redis 凭据的环境变量对应到 redis 块的 password 字段。
-		"redis.password": "APP_REDIS_PASSWORD",
+		"redis.password":  "APP_REDIS_PASSWORD",
+		"auth.jwt_secret": "APP_JWT_SECRET",
 	} {
 		// 优先检查进程环境。exists 表示键存在，即使 value 是空字符串也成立。
 		if value, exists := os.LookupEnv(variable); exists {

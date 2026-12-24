@@ -65,6 +65,31 @@ definitions:
     - content
     - title
     type: object
+  models.ParamLogin:
+    properties:
+      password:
+        type: string
+      username:
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  models.ParamSignUp:
+    properties:
+      password:
+        type: string
+      re_password:
+        description: eqfield 使用 Go 字段名，要求确认密码与 Password 相同。
+        type: string
+      username:
+        description: json 指定客户端提交的字段名，required 拒绝缺失或空字符串。
+        type: string
+    required:
+    - password
+    - re_password
+    - username
+    type: object
   models.ParamVoteData:
     properties:
       direction:
@@ -159,6 +184,32 @@ paths:
       summary: 查询社区详情
       tags:
       - 社区
+  /login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 登录表单
+        in: body
+        name: account
+        required: true
+        schema:
+          $ref: '#/definitions/models.ParamLogin'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/controllers.ResponseData'
+            - properties:
+                data:
+                  type: string
+              type: object
+      summary: 登录并取得 JWT
+      tags:
+      - 账号
   /post:
     post:
       consumes:
@@ -283,6 +334,27 @@ paths:
       summary: 查询排序帖子列表
       tags:
       - 帖子
+  /signup:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 注册表单
+        in: body
+        name: account
+        required: true
+        schema:
+          $ref: '#/definitions/models.ParamSignUp'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/controllers.ResponseData'
+      summary: 注册账号
+      tags:
+      - 账号
   /vote:
     post:
       consumes:

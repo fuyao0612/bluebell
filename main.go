@@ -141,7 +141,7 @@ func run(configPath string, reindex bool) (runErr error) {
 	}
 
 	// 将 YAML 中以小时配置的有效期转换成 JWT 使用的时长。
-	if err := jwt.Init(time.Duration(cfg.Auth.JWTExpire) * time.Hour); err != nil {
+	if err := jwt.Init(time.Duration(cfg.Auth.JWTExpire)*time.Hour, cfg.Auth.JWTSecret, cfg.App.Mode == "prod"); err != nil {
 		return fmt.Errorf("初始化 JWT: %w", err)
 	}
 

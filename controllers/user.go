@@ -8,20 +8,26 @@ import (
 	"errors"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
 )
 
 // SignUpHandler 创建复用应用日志器的注册处理器。
+// @Summary 注册账号
+// @Tags 账号
+// @Accept json
+// @Produce json
+// @Param account body models.ParamSignUp true "注册表单"
+// @Success 200 {object} ResponseData
+// @Router /signup [post]
 func SignUpHandler(log *zap.Logger) gin.HandlerFunc {
 	// 外层函数在注册路由时保存日志器，Gin 在每次请求到达时调用内层函数。
 	return func(c *gin.Context) {
 		// 将 JSON 请求体绑定到注册参数，并执行 binding 标签声明的规则。
 		p := new(models.ParamSignUp)
 		if err := c.ShouldBindJSON(p); err != nil {
-			zap.L().Error("SignUp with invalid param", zap.Error(err))
-			// 格式错误返回通用提示，字段校验失败返回按字段组织的中文提示。
-			ResponseError(c, CodeInvalidParam)
+			respondAuthBindingError(c, err)
 			return
 		}
 		// 将本次请求的上下文传给数据库操作，以便请求取消时终止等待。
@@ -48,26 +54,43 @@ func SignUpHandler(log *zap.Logger) gin.HandlerFunc {
 }
 
 // LoginHandler 创建用于校验登录参数并返回 JWT 的处理器。
+// @Summary 登录并取得 JWT
+// @Tags 账号
+// @Accept json
+// @Produce json
+// @Param account body models.ParamLogin true "登录表单"
+// @Success 200 {object} ResponseData{data=string}
+// @Router /login [post]
 func LoginHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// 1.获取参数请求及参数校验
 		p := new(models.ParamLogin)
 		if err := c.ShouldBindJSON(p); err != nil {
-			// 参数有误,直接返回响应
-			zap.L().Error("Login with invalid param", zap.Error(err))
-			// 格式错误返回通用提示，字段校验失败返回按字段组织的中文提示。
-			ResponseError(c, CodeUserExist)
+			respondAuthBindingError(c, err)
 			return
 		}
 		// 2.业务逻辑处理
 		token, err := logic.Login(c.Request.Context(), p)
-		if err != nil {
-			zap.L().Error("Login with invalid param", zap.Error(err))
+		if errors.Is(err, mysql.ErrUserNotExist) || errors.Is(err, mysql.ErrUserInvalidPassword) {
 			ResponseError(c, CodeInvalidPassword)
+			return
+		}
+		if err != nil {
+			zap.L().Error("登录失败", zap.Error(err))
+			ResponseError(c, CodeServerBusy)
 			return
 		}
 		// 3.返回响应
 		ResponseSuccess(c, token)
+	}
+}
+
+// respondAuthBindingError 将字段规则错误翻译为中文并保留字段名。
+func respondAuthBindingError(c *gin.Context, err error) {
+	var validationErrors validator.ValidationErrors
+	if errors.As(err, &validationErrors) && trans != nil {
+		ResponseErrorWithMsg(c, CodeInvalidParam, removeTopStruct(validationErrors.Translate(trans)))
 		return
 	}
+	ResponseError(c, CodeInvalidParam)
 }

@@ -1,60 +1,69 @@
 package jwt
 
 import (
+	"crypto/rand"
 	"errors"
-	"github.com/dgrijalva/jwt-go"
 	"time"
+
+	"github.com/dgrijalva/jwt-go"
 )
 
-var mySecret = []byte("fuyao0612")
+const issuer = "bluebell"
 
+// MyClaims 记录认证通过的应用用户 ID 和标准 JWT 字段。
 type MyClaims struct {
-	UserID   int64  `json:"user_id"`
-	Username string `json:"username"`
+	UserID int64 `json:"user_id,string"`
 	jwt.StandardClaims
 }
 
-// tokenExpireDuration 由应用启动时注入，签发时用它计算过期时间。
-var tokenExpireDuration time.Duration
+var (
+	signingKey          []byte
+	tokenExpireDuration time.Duration
+)
 
-// Init 保存配置提供的 JWT 有效期，并拒绝非正值。
-func Init(expire time.Duration) error {
+// Init 读取签名密钥。开发环境未配置时，为本次进程生成随机密钥。
+func Init(expire time.Duration, secret string, production bool) error {
 	if expire <= 0 {
 		return errors.New("JWT 有效期必须大于 0")
+	}
+	if secret == "" && !production {
+		signingKey = make([]byte, 32)
+		if _, err := rand.Read(signingKey); err != nil {
+			return err
+		}
+	} else {
+		if len(secret) < 32 {
+			return errors.New("APP_JWT_SECRET 至少需要 32 字节")
+		}
+		signingKey = []byte(secret)
 	}
 	tokenExpireDuration = expire
 	return nil
 }
 
-// GenToken 为已通过凭据验证的用户签发 JWT。
+// GenToken 为凭据有效的用户签发带有有效期的令牌。
 func GenToken(userID int64) (string, error) {
-	// 创建一个我们自声明的数据
-	c := MyClaims{
-		userID,
-		"username",
-		jwt.StandardClaims{
-			ExpiresAt: time.Now().Add(tokenExpireDuration).Unix(), //过期时间
-			Issuer:    "fuyao",                                    //签发人
+	claims := MyClaims{
+		UserID: userID,
+		StandardClaims: jwt.StandardClaims{
+			Issuer: issuer, ExpiresAt: time.Now().Add(tokenExpireDuration).Unix(),
 		},
 	}
-	//使用指定的签名方法创建签名对象
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, c)
-	//使用指定的secret签名并获得完整的编码后的字符串token
-	return token.SignedString(mySecret)
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(signingKey)
 }
 
-// ParseToken 解析jwt
+// ParseToken 验证签名、过期时间和签发者后，返回当前用户身份。
 func ParseToken(tokenString string) (*MyClaims, error) {
-	var mc = new(MyClaims)
-	token, err := jwt.ParseWithClaims(tokenString, mc, func(token *jwt.Token) (interface{}, error) {
-		return mySecret, nil
+	claims := new(MyClaims)
+	parser := jwt.Parser{ValidMethods: []string{jwt.SigningMethodHS256.Alg()}}
+	token, err := parser.ParseWithClaims(tokenString, claims, func(*jwt.Token) (interface{}, error) {
+		return signingKey, nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	//校验token
-	if token.Valid {
-		return mc, nil
+	if !token.Valid || claims.UserID <= 0 || claims.ExpiresAt == 0 || claims.Issuer != issuer {
+		return nil, errors.New("令牌声明无效")
 	}
-	return nil, errors.New("invalid token")
+	return claims, nil
 }

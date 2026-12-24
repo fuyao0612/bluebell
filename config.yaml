@@ -8,7 +8,7 @@ app:
   machine_id: 1
 
 auth:
-  jwt_expire: 8760 # JWT 有效期，单位为小时。
+  jwt_expire: 24 # JWT 有效期，单位为小时。
 
 # 日志输出和文件轮转配置。
 log:
