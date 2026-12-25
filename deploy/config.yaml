@@ -1,32 +1,44 @@
 # 容器使用内部服务名连接 MySQL 和 Redis。
 app:
+  # 设置应用名称和生产模式，应用对生产配置执行相应校验。
   name: bluebell
   mode: prod
+  # Gin 在容器内监听 8081。pprof_port 为 0 表示关闭诊断入口。
   port: 8081
   pprof_port: 0
+  # Snowflake 时间起点和节点编号。部署多个实例时需分配不同节点编号。
   start_time: "2026-12-01"
   machine_id: 2
 auth:
+  # JWT 有效期按小时配置，签名密钥从 APP_JWT_SECRET 注入。
   jwt_expire: 24
 limits:
+  # 启用写路由限流。每个写路由每秒补充 5 个令牌，桶中最多存 12 个。
   enabled: true
   rate: 5
   burst: 12
 log:
+  # 记录 info 及以上日志，文件路径相对于容器工作目录 /app。
   level: info
   filename: logs/bluebell.log
+  # 日志文件达到 50 MB 时轮转，保留期单位是天，最多保留 5 份备份。
   max_size: 50
   max_age: 14
   max_backups: 5
 mysql:
+  # 用 Compose 的 mysql 服务名访问 MySQL，用户和数据库对应初始化配置。
   host: mysql
+  # Gin 在容器内监听 8081。pprof_port 为 0 表示关闭诊断入口。
   port: 3306
   user: bluebell
   dbname: bluebell
+  # 限制连接池总连接数及其中可保留的空闲连接数。
   max_open_conns: 40
   max_idle_conns: 10
 redis:
+  # 用 Compose 的 redis 服务名访问 Redis。db 选择逻辑库，pool_size 设置连接池大小。
   host: redis
+  # Gin 在容器内监听 8081。pprof_port 为 0 表示关闭诊断入口。
   port: 6379
   db: 0
   pool_size: 20

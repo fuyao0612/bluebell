@@ -1,63 +1,90 @@
+# 四个服务通过 Compose 默认网络通信，容器可通过服务名互相访问。
 services:
+  # MySQL 保存账号、社区和帖子正文。
   mysql:
+    # 使用 MySQL 8.4 镜像，入口脚本负责初始化空数据目录。
     image: mysql:8.4
     environment:
+      # 初始化时建立业务数据库和应用账号。
       MYSQL_DATABASE: bluebell
       MYSQL_USER: bluebell
+      # 从 Compose 环境文件读取应用账号密码和独立的 root 密码。
       MYSQL_PASSWORD: ${BLUEBELL_DB_PASSWORD:?设置 BLUEBELL_DB_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${BLUEBELL_DB_ROOT_PASSWORD:?设置 BLUEBELL_DB_ROOT_PASSWORD}
+      # 应用和 MySQL 使用上海时区。
       TZ: Asia/Shanghai
     volumes:
+      # 将数据目录接到命名卷，容器重建后可以接着使用原数据。
       - mysql-data:/var/lib/mysql
+      # 将建表脚本只读挂载到入口目录，MySQL 初始化空数据目录时执行。
       - ./models/create_table.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     healthcheck:
       # TCP 连接成功才继续，避免在 MySQL 初始化表时提前启动应用。
+      # $$ 把变量展开留给容器内的 shell。查询 community 同时检查账号、库和表。
       test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u bluebell -D bluebell -Nse 'SELECT COUNT(*) FROM community' >/dev/null"]
+      # 按指定间隔探测，timeout 限制单次耗时，retries 是连续失败阈值。
       interval: 5s
       timeout: 4s
       retries: 24
 
+  # Redis 保存时间榜、热度榜、社区索引和投票状态。
   redis:
     image: redis:8
+    # 开启 AOF，把变更写入持久化日志，便于重启后加载。
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
+      # 把 Redis 数据目录挂到命名卷上，使持久化文件独立于容器。
       - redis-data:/data
     healthcheck:
+      # 通过 redis-cli ping 检查服务是否响应。
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
       timeout: 3s
       retries: 10
 
+  # 运行 Gin API 和嵌入 Go 二进制的 Web 页面。
   app:
+    # 使用项目根目录的 Dockerfile 构建镜像，image 指定本地镜像标签。
     build: .
     image: bluebell-app:local
     environment:
+      # 注入与 MySQL 应用账号一致的密码，以及应用签发和验证 JWT 的密钥。
       APP_MYSQL_PASSWORD: ${BLUEBELL_DB_PASSWORD:?设置 BLUEBELL_DB_PASSWORD}
       APP_JWT_SECRET: ${APP_JWT_SECRET:?设置 APP_JWT_SECRET}
+      # 应用和 MySQL 使用上海时区。
       TZ: Asia/Shanghai
+    # 等待下方依赖达到健康状态后再启动当前服务。
     depends_on:
       mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
     volumes:
+      # 挂载应用文件日志目录，容器重建后可以查看原日志。
       - app-logs:/app/logs
     healthcheck:
+      # 在应用容器内请求 /ping。-q 抑制输出，-O /dev/null 丢弃响应体。
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/ping"]
+      # 按指定间隔探测，timeout 限制单次耗时，retries 是连续失败阈值。
       interval: 5s
       timeout: 3s
       retries: 10
 
+  # 对外提供统一入口，并将页面和 API 请求转交给 app。
   nginx:
     image: nginx:alpine
+    # 等待下方依赖达到健康状态后再启动当前服务。
     depends_on:
       app:
         condition: service_healthy
     ports:
+      # 将宿主机回环地址上的可配置端口映射到 nginx 容器的 80 端口。
       - "127.0.0.1:${BLUEBELL_PORT:-8081}:80"
     volumes:
+      # 以只读方式用项目配置替换镜像的默认站点配置。
       - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
 
+# 声明 MySQL、Redis 和应用日志使用的命名卷，Compose 按项目管理它们。
 volumes:
   mysql-data:
   redis-data:

@@ -1,8 +1,12 @@
+# 排除 Git 历史和 IDE 工程配置，减少传给 Docker 的数据。
 .git
 .idea
+# 排除本地环境文件和 Compose 密码文件，避免它们随 COPY 进入构建阶段。
 .env
+# 排除本地环境文件和 Compose 密码文件，避免它们随 COPY 进入构建阶段。
 .env.*
 deploy/compose.env
+# 排除已有构建产物、运行日志、前端依赖和本地输出。
 dist
 *.exe
 *.log
